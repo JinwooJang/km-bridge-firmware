@@ -1,7 +1,7 @@
 {
-  "version": "1.3.22",
-  "file": "km-bridge-update-1.3.22.bin",
-  "size": 1465824,
-  "sha256": "a7f219bddcb59487e98aac0c15450c8df4083e6d62db20116c848cbe8a9a38a9",
-  "notes": "펌웨어를 GitHub에서 받아 바로 올리기"
+    "version":  "1.3.23",
+    "file":  "km-bridge-update-1.3.23.bin",
+    "size":  1466592,
+    "sha256":  "325dd18ca1f39512b7d87cf0793a777c91a8c902848c7986ebeb7077903ae25c",
+    "notes":  "갤럭시 폰에서 업데이트가 되도록 통로 추가"
 }

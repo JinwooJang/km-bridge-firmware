@@ -98,10 +98,52 @@ async function step(name, fn) {
   try { return await fn(); }
   catch (e) { e.step = e.step || name; note(name + ': ' + (e.name || 'Error') + ' ' + (e.message || '')); throw e; }
 }
+/* Lines in control requests to the device (board 1.3.23 and later). A phone's own
+ * drivers hold the board's interfaces and Chrome cannot take one from them;
+ * a request to the device itself needs no interface. */
+function ctlLink(dev) {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const setup = (request, value) => ({requestType: 'vendor', recipient: 'device', request, value, index: 0x4D4B});
+  let id = Math.floor(Math.random() * 60000), buf = '', chain = Promise.resolve();
+  const link = {dead: false, onData: null, ctl: true, close: () => dev.close().catch(() => {})};
+  link.ask = async (line, ms) => {       // one line, its answer as text; null when none came in time
+    id = id % 65000 + 1;
+    const o = await dev.controlTransferOut(setup(0x4B, id), enc.encode(line));
+    if (o.status !== 'ok') { const e = new Error('line ' + o.status); e.refused = o.status === 'stall'; throw e; }
+    for (const until = Date.now() + ms; Date.now() < until; await sleep(2)) {
+      const a = await dev.controlTransferIn(setup(0x4C, id), 255);
+      if (a.status !== 'ok') throw new Error('answer ' + a.status);
+      if (a.data && a.data.byteLength > 1 && a.data.getUint8(0) === 1)
+        return dec.decode(new Uint8Array(a.data.buffer, a.data.byteOffset + 1, a.data.byteLength - 1)).trim();
+    }
+    return null;
+  };
+  link.write = u8 => {
+    buf += dec.decode(u8);
+    for (let i; (i = buf.indexOf('\n')) >= 0;) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      chain = chain.then(async () => {
+        if (link.dead) return;
+        const t = await link.ask(line, 8000);
+        if (t !== null && link.onData) link.onData(enc.encode('@@' + t + '\n'));
+      }).catch(e => { note('ctl: ' + (e.name || '') + ' ' + (e.message || '')); link.dead = true; });
+    }
+    return Promise.resolve();
+  };
+  return link;
+}
 async function openUsb(dev) {
   TRACE = [];
   try { await step('open', () => dev.open()); }
   catch (e) { await sleep(700); await step('open again', () => dev.open()); }   // the phone's own "allow?" can get in the way once
+  const ctl = ctlLink(dev);
+  try {
+    const t = await step('ctl', () => ctl.ask('fw v', 1500));
+    if (t !== null) return ctl;
+    note('ctl: no answer');
+  } catch (e) { /* an older board refuses the request: the serial interface is the only way in */ }
   if (!dev.configuration) {
     // the phone already uses the board's network interface, so this can be refused: go on with what we know
     try { await step('config', () => dev.selectConfiguration(1)); } catch (e) {}
@@ -120,7 +162,7 @@ async function openUsb(dev) {
     epOut = alt.endpoints.find(e => e.direction === 'out').endpointNumber;
   } else note('interfaces: not shown');
   try { await step('claim', () => dev.claimInterface(dataN)); }
-  catch (e) { await sleep(400); await step('claim again', () => dev.claimInterface(dataN)); }
+  catch (e) { e.held = true; throw e; }
   try {     // "a terminal is listening" (the board answers fw lines without it too)
     await step('claim control', () => dev.claimInterface(commN));
     await step('dtr', () => dev.controlTransferOut({requestType: 'class', recipient: 'interface', request: 0x22, value: 3, index: commN}));
@@ -271,7 +313,7 @@ async function hello() {
   cur = s && s.fw || '';
   return false;
 }
-const BUILD = 2;      // shown at the bottom, so it is clear which copy of this page is open
+const BUILD = 3;      // shown at the bottom, so it is clear which copy of this page is open
 const chromeVer = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '?';
 const whyText = e => 'p' + BUILD + ' · ' + how + ' · Chrome ' + chromeVer + (android ? ' Android' : '') + ' · ' + (TRACE.length ? TRACE.join(' | ') : (e && (e.name + ' ' + e.message)) || '');
 window.copyWhy = () => { try { navigator.clipboard.writeText(V.why || ''); } catch (e) {} };
@@ -284,6 +326,7 @@ window.connect = async way => {
     else V = {phase: 'start', why: whyText(e), alt: how === 'usb' && !!navigator.serial,
       msg: e.message === 'nocdc' ? 'KM Bridge 보드가 아니에요'
         : how === 'serial' ? '보드를 열지 못했어요. 다른 창이나 프로그램이 쓰고 있으면 닫아 주세요'
+        : e.held ? '이 보드의 펌웨어는 폰에서 올릴 수 없는 옛 버전이에요. 컴퓨터에서 한 번만 업데이트하면 다음부터는 폰에서 돼요'
         : e.name === 'SecurityError' || e.name === 'NotAllowedError' ? '폰이 보드 접근을 물으면 허용을 눌러 주세요'
         : '보드를 열지 못했어요. 아래 회색 글씨를 알려 주세요'};
     return draw();
