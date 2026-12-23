@@ -39,6 +39,7 @@ footer{margin:26px 4px 0;font-size:13px;color:var(--faint);text-align:center}
 footer a{color:var(--sub)}
 .spin{width:16px;height:16px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--c0);animation:sp .8s linear infinite;display:inline-block;vertical-align:-3px;margin-right:7px}
 @keyframes sp{to{transform:rotate(360deg)}}
+.why{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--soft);color:var(--sub);font:12px/1.45 ui-monospace,Consolas,monospace;word-break:break-all;text-align:left;user-select:all;-webkit-user-select:all}
 </style>
 </head>
 <body>
@@ -51,7 +52,7 @@ footer a{color:var(--sub)}
     <li><span><b>보드 연결</b>을 누르고 목록에서 <b>KM Bridge</b>를 골라요</span></li>
     <li><span><b>업데이트</b>를 누르고 30초쯤 기다려요. 연결된 기기와 설정은 그대로 남아요</span></li>
   </ol>
-  <footer>지금 올라와 있는 버전 <span id="latest">확인 중</span> · <a href="https://github.com/JinwooJang/km-bridge-firmware/releases">파일로 받기</a></footer>
+  <footer>지금 올라와 있는 버전 <span id="latest">확인 중</span> · <a href="https://github.com/JinwooJang/km-bridge-firmware/releases">파일로 받기</a> · <span id="build"></span></footer>
 </main>
 <script>
 'use strict';
@@ -89,22 +90,41 @@ function verCmp(a, b) {
 const android = /Android/i.test(navigator.userAgent);
 const HOW = android && navigator.usb ? 'usb' : navigator.serial ? 'serial' : navigator.usb ? 'usb' : '';
 
-/* WebUSB: find the serial (CDC-ACM) interface pair and use its two bulk pipes */
+/* WebUSB: find the serial (CDC-ACM) interface pair and use its two bulk pipes.
+ * A failure says at which step it happened (shown small on the page: phones differ). */
+let TRACE = [];
+const note = t => { TRACE.push(t); };
+async function step(name, fn) {
+  try { return await fn(); }
+  catch (e) { e.step = e.step || name; note(name + ': ' + (e.name || 'Error') + ' ' + (e.message || '')); throw e; }
+}
 async function openUsb(dev) {
-  await dev.open();
-  if (!dev.configuration) await dev.selectConfiguration(1);
-  const itfs = dev.configuration.interfaces;
-  const comm = itfs.find(i => i.alternates[0].interfaceClass === 2 && i.alternates[0].interfaceSubclass === 2);
-  const data = comm && itfs.find(i => i.interfaceNumber === comm.interfaceNumber + 1 && i.alternates[0].interfaceClass === 10);
-  if (!data) throw new Error('nocdc');
-  await dev.claimInterface(data.interfaceNumber);
+  TRACE = [];
+  try { await step('open', () => dev.open()); }
+  catch (e) { await sleep(700); await step('open again', () => dev.open()); }   // the phone's own "allow?" can get in the way once
+  if (!dev.configuration) {
+    // the phone already uses the board's network interface, so this can be refused: go on with what we know
+    try { await step('config', () => dev.selectConfiguration(1)); } catch (e) {}
+  }
+  let commN = 0, dataN = 1, epIn = 2, epOut = 2;      // the board's layout, used when the browser shows none
+  if (dev.configuration) {
+    const itfs = dev.configuration.interfaces;
+    const cls = i => i.alternates.map(a => a.interfaceClass + '.' + a.interfaceSubclass + '/' + a.endpoints.length).join(',');
+    note('interfaces: ' + itfs.map(i => i.interfaceNumber + '=' + cls(i) + (i.claimed ? '*' : '')).join(' '));
+    const comm = itfs.find(i => i.alternates.some(a => a.interfaceClass === 2 && a.interfaceSubclass === 2));
+    const data = comm && itfs.find(i => i.interfaceNumber === comm.interfaceNumber + 1);
+    const alt = data && data.alternates.find(a => a.interfaceClass === 10 && a.endpoints.length >= 2);
+    if (!alt) { const e = new Error('nocdc'); e.step = 'find'; throw e; }
+    commN = comm.interfaceNumber; dataN = data.interfaceNumber;
+    epIn = alt.endpoints.find(e => e.direction === 'in').endpointNumber;
+    epOut = alt.endpoints.find(e => e.direction === 'out').endpointNumber;
+  } else note('interfaces: not shown');
+  try { await step('claim', () => dev.claimInterface(dataN)); }
+  catch (e) { await sleep(400); await step('claim again', () => dev.claimInterface(dataN)); }
   try {     // "a terminal is listening" (the board answers fw lines without it too)
-    await dev.claimInterface(comm.interfaceNumber);
-    await dev.controlTransferOut({requestType: 'class', recipient: 'interface', request: 0x22, value: 3, index: comm.interfaceNumber});
+    await step('claim control', () => dev.claimInterface(commN));
+    await step('dtr', () => dev.controlTransferOut({requestType: 'class', recipient: 'interface', request: 0x22, value: 3, index: commN}));
   } catch (e) { /* not needed */ }
-  const eps = data.alternates[0].endpoints;
-  const epIn = eps.find(e => e.direction === 'in' && e.type === 'bulk').endpointNumber;
-  const epOut = eps.find(e => e.direction === 'out' && e.type === 'bulk').endpointNumber;
   const link = {dead: false, onData: null, write: u8 => dev.transferOut(epOut, u8), close: () => dev.close().catch(() => {})};
   (async () => {
     try {
@@ -113,7 +133,7 @@ async function openUsb(dev) {
         if (r.status === 'stall') { await dev.clearHalt('in', epIn); continue; }
         if (r.data && r.data.byteLength && link.onData) link.onData(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
       }
-    } catch (e) { /* unplugged or restarted */ }
+    } catch (e) { note('read: ' + (e.name || '') + ' ' + (e.message || '')); }
     link.dead = true;
   })();
   return link;
@@ -137,17 +157,20 @@ async function openSerial(port) {
   return link;
 }
 /* pick: true = ask the person (needs their tap), false = only a board already allowed */
+let how = HOW;
 async function openLink(pick) {
-  if (HOW === 'usb') {
+  if (how === 'usb') {
     const dev = pick ? await navigator.usb.requestDevice({filters: [{vendorId: VID}]})
       : (await navigator.usb.getDevices()).find(d => d.vendorId === VID);
     if (!dev) throw new Error('none');
-    return openUsb(dev);
+    try { return await openUsb(dev); }
+    catch (e) { try { await dev.close(); } catch (e2) {} throw e; }
   }
-  const port = pick ? await navigator.serial.requestPort({filters: [{usbVendorId: VID}]})
+  TRACE = [];
+  const port = pick ? await navigator.serial.requestPort(android ? {} : {filters: [{usbVendorId: VID}]})
     : (await navigator.serial.getPorts()).find(p => (p.getInfo().usbVendorId || VID) === VID);
   if (!port) throw new Error('none');
-  return openSerial(port);
+  return step('serial open', () => openSerial(port));
 }
 
 /* lines out, @@{json} lines back, one at a time */
@@ -193,6 +216,8 @@ function draw() {
   } else if (v.phase === 'start') {
     c.innerHTML = ART + '<h2>보드를 USB로 연결하세요</h2><p class="cap">' + (v.msg ? esc(v.msg) : '연결한 뒤 아래 버튼을 눌러요') + '</p>'
       + btn('보드 연결', 'connect()', true)
+      + (v.alt ? btn('다른 방법으로 연결', "connect('serial')") : '')
+      + (v.why ? '<p class="why" onclick="copyWhy()">' + esc(v.why) + '</p>' : '')
       + (HOW === 'serial' ? '<p class="cap" style="margin:14px 0 0;font-size:13px">COM 포트를 못 쓰는 컴퓨터라면 보드를 연결한 채<br><a href="http://192.168.7.1/" style="color:var(--c0);font-weight:700">설정 화면(192.168.7.1)</a> → ⚙ → 펌웨어 업데이트</p>' : '');
   } else if (v.phase === 'busy') {
     c.innerHTML = '<h2><span class="spin"></span>' + esc(v.msg) + '</h2><p class="cap">&nbsp;</p>';
@@ -246,18 +271,31 @@ async function hello() {
   cur = s && s.fw || '';
   return false;
 }
-window.connect = async () => {
+const BUILD = 2;      // shown at the bottom, so it is clear which copy of this page is open
+const chromeVer = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '?';
+const whyText = e => 'p' + BUILD + ' · ' + how + ' · Chrome ' + chromeVer + (android ? ' Android' : '') + ' · ' + (TRACE.length ? TRACE.join(' | ') : (e && (e.name + ' ' + e.message)) || '');
+window.copyWhy = () => { try { navigator.clipboard.writeText(V.why || ''); } catch (e) {} };
+window.connect = async way => {
   if (link) { link.close(); link = null; }
+  how = way || HOW;
   try { link = await openLink(true); }
   catch (e) {
-    V = {phase: 'start', msg: e.name === 'NotFoundError' ? '목록에서 KM Bridge를 골라 주세요' : e.message === 'nocdc' ? 'KM Bridge 보드가 아니에요'
-      : HOW === 'serial' ? '보드를 열지 못했어요. 다른 창이나 프로그램이 쓰고 있으면 닫아 주세요' : '보드를 열지 못했어요. 선을 뽑았다 꽂고 다시 해 보세요'};
+    if (e.name === 'NotFoundError') V = {phase: 'start', msg: '목록에서 KM Bridge를 골라 주세요'};
+    else V = {phase: 'start', why: whyText(e), alt: how === 'usb' && !!navigator.serial,
+      msg: e.message === 'nocdc' ? 'KM Bridge 보드가 아니에요'
+        : how === 'serial' ? '보드를 열지 못했어요. 다른 창이나 프로그램이 쓰고 있으면 닫아 주세요'
+        : e.name === 'SecurityError' || e.name === 'NotAllowedError' ? '폰이 보드 접근을 물으면 허용을 눌러 주세요'
+        : '보드를 열지 못했어요. 아래 회색 글씨를 알려 주세요'};
     return draw();
   }
   V = {phase: 'busy', msg: '보드 확인 중'}; draw();
   const ok = await hello();
   if (!L) await loadLatest();
-  V = {phase: ok ? 'ready' : 'old'};
+  if (!ok && !cur) {      // opened, but the board never answered
+    const why = whyText() + ' | no answer';
+    link.close(); link = null;
+    V = {phase: 'start', msg: '보드가 대답하지 않아요. 아래 회색 글씨를 알려 주세요', why, alt: how === 'usb' && !!navigator.serial};
+  } else V = {phase: ok ? 'ready' : 'old'};
   draw();
 };
 
@@ -325,6 +363,7 @@ window.update = async () => {
 
 draw();
 loadLatest();
+$('build').textContent = 'p' + BUILD;
 if (HOW === 'usb') navigator.usb.addEventListener('disconnect', () => { if (link && V.phase === 'ready') { link = null; V = {phase: 'start', msg: '선이 빠졌어요'}; draw(); } });
 </script>
 </body>
