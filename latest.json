@@ -1,7 +1,7 @@
 {
-  "version": "1.3.26",
-  "file": "km-bridge-update-1.3.26.bin",
-  "size": 1490720,
-  "sha256": "04489dcb72d75d7a489803c265e5efcfcfd4ea7d9611fac257cafbee175d6bcc",
-  "notes": "마우스 버튼 이름에서 번호를 뺐고, 쓰고 싶은 버튼을 직접 눌러서 고를 수 있어요. 설정 화면의 묶음과 문구를 정리했어요."
+  "version": "1.3.27",
+  "file": "km-bridge-update-1.3.27.bin",
+  "size": 1501248,
+  "sha256": "8805a88806ef7040f7f1549bdab7dbc1086a61eaaf0e20c1eab255b13eb18539",
+  "notes": "새 디자인: 한눈에 보이는 설정, 밝은 화면, 설명은 물음표 뒤로"
 }

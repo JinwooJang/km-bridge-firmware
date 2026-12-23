@@ -6,14 +6,15 @@
 <meta name="color-scheme" content="light dark">
 <title>KM Bridge 펌웨어 업데이트</title>
 <style>
-:root{--bg:#f2f4f7;--card:#fff;--text:#14171c;--sub:#667085;--faint:#98a2b3;--line:#e4e7ec;--soft:#f2f4f7;--c0:#2f6bff;--ok:#12a150;--bad:#e5484d}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#1a1d23;--text:#f2f4f7;--sub:#98a2b3;--faint:#667085;--line:#2a2f38;--soft:#23272f;--c0:#5b8cff;--ok:#3ecf7a;--bad:#ff6b6f}}
+:root{--bg:#f3f4f7;--card:#fff;--text:#101217;--sub:#646b78;--faint:#a7adb8;--line:#e6e8ed;--soft:#f0f2f5;--edge:rgba(16,18,23,.06);--c0:#2d6bff;--f0:#2d6bff;--ok:#10a55a;--bad:#e5484d;--shadow:0 1px 2px rgba(16,18,23,.04),0 6px 20px rgba(16,18,23,.05)}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0c0f;--card:#17191e;--text:#f2f3f5;--sub:#99a0ad;--faint:#5c636f;--line:#282c34;--soft:#20232a;--edge:rgba(255,255,255,.07);--c0:#5a8dff;--ok:#2fc46e;--bad:#ff6b6e;--shadow:none}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
 main{max-width:440px;margin:0 auto;padding:28px 18px 40px}
-h1{font-size:22px;margin:0 0 4px;letter-spacing:-.02em}
+h1{font-size:19px;margin:0 0 18px;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+h1 svg{width:30px;height:30px;flex:none}
 .lead{color:var(--sub);margin:0 0 20px;font-size:14.5px}
-.card{background:var(--card);border-radius:22px;padding:22px 20px;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.card{background:var(--card);border-radius:26px;padding:24px 20px;box-shadow:var(--shadow);border:1px solid var(--edge)}
 .art{display:flex;justify-content:center;margin:2px 0 14px}
 .art svg{width:210px;height:96px}
 h2{font-size:19px;margin:0 0 6px;text-align:center;letter-spacing:-.01em}
@@ -22,8 +23,8 @@ h2{font-size:19px;margin:0 0 6px;text-align:center;letter-spacing:-.01em}
 .ver s{text-decoration:none;color:var(--faint);font-weight:700}
 .ver svg{width:20px;height:20px;stroke:var(--faint);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 button{font:inherit;border:0;cursor:pointer;color:inherit;background:none}
-.btn{display:flex;align-items:center;justify-content:center;width:100%;padding:15px 16px;border-radius:14px;background:var(--soft);font-weight:700;margin-top:10px}
-.btn.pri{background:var(--c0);color:#fff}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;padding:15px 16px;border-radius:16px;background:var(--soft);font-weight:700;margin-top:10px}
+.btn.pri{background:var(--f0);color:#fff}
 .btn:disabled{opacity:.45}
 .lnk{display:block;margin:12px auto 0;color:var(--c0);font-weight:700;font-size:14px;padding:6px}
 .bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:18px 0 10px}
@@ -44,13 +45,12 @@ footer a{color:var(--sub)}
 </head>
 <body>
 <main>
-  <h1>KM Bridge 펌웨어 업데이트</h1>
-  <p class="lead">새 버전을 받아 USB 케이블로 보드에 올려요. 앱 설치는 필요 없어요.</p>
+  <h1><svg viewBox="0 0 28 28"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f86ff"/><stop offset="1" stop-color="#7a4dff"/></linearGradient></defs><rect width="28" height="28" rx="9" fill="url(#lg)"/><path d="M7.5 17.5c0-4.4 2.9-8 6.5-8s6.5 3.6 6.5 8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="7.5" cy="18.5" r="2.1" fill="#fff"/><circle cx="20.5" cy="18.5" r="2.1" fill="#fff"/></svg>KM Bridge 업데이트</h1>
   <div class="card" id="card"></div>
   <ol class="steps" id="steps">
-    <li><span>보드의 <b>USB 단자</b>를 이 폰이나 컴퓨터에 케이블로 연결해요</span></li>
-    <li><span><b>보드 연결</b>을 누르고 목록에서 <b>KM Bridge</b>를 골라요</span></li>
-    <li><span><b>업데이트</b>를 누르고 30초쯤 기다려요. 연결된 기기와 설정은 그대로 남아요</span></li>
+    <li><span>보드의 <b>USB 단자</b>를 이 폰·컴퓨터에 연결</span></li>
+    <li><span><b>보드 연결</b> → 목록에서 <b>KM Bridge</b></span></li>
+    <li><span><b>업데이트</b> → 30초쯤 · 설정은 그대로</span></li>
   </ol>
   <footer>지금 올라와 있는 버전 <span id="latest">확인 중</span> · <a href="https://github.com/JinwooJang/km-bridge-firmware/releases">파일로 받기</a> · <span id="build"></span></footer>
 </main>
@@ -260,7 +260,7 @@ function draw() {
       + btn('보드 연결', 'connect()', true)
       + (v.alt ? btn('다른 방법으로 연결', "connect('serial')") : '')
       + (v.why ? '<p class="why" onclick="copyWhy()">' + esc(v.why) + '</p>' : '')
-      + (HOW === 'serial' ? '<p class="cap" style="margin:14px 0 0;font-size:13px">COM 포트를 못 쓰는 컴퓨터라면 보드를 연결한 채<br><a href="http://192.168.7.1/" style="color:var(--c0);font-weight:700">설정 화면(192.168.7.1)</a> → ⚙ → 펌웨어 업데이트</p>' : '');
+      + (HOW === 'serial' ? '<p class="cap" style="margin:14px 0 0;font-size:13px">COM 포트를 못 쓰는 컴퓨터라면 보드를 연결한 채<br><a href="http://192.168.7.1/" style="color:var(--c0);font-weight:700">설정 화면(192.168.7.1)</a> → ⚙ → 업데이트</p>' : '');
   } else if (v.phase === 'busy') {
     c.innerHTML = '<h2><span class="spin"></span>' + esc(v.msg) + '</h2><p class="cap">&nbsp;</p>';
   } else if (v.phase === 'old') {
@@ -313,7 +313,7 @@ async function hello() {
   cur = s && s.fw || '';
   return false;
 }
-const BUILD = 3;      // shown at the bottom, so it is clear which copy of this page is open
+const BUILD = 4;      // shown at the bottom, so it is clear which copy of this page is open
 const chromeVer = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '?';
 const whyText = e => 'p' + BUILD + ' · ' + how + ' · Chrome ' + chromeVer + (android ? ' Android' : '') + ' · ' + (TRACE.length ? TRACE.join(' | ') : (e && (e.name + ' ' + e.message)) || '');
 window.copyWhy = () => { try { navigator.clipboard.writeText(V.why || ''); } catch (e) {} };
