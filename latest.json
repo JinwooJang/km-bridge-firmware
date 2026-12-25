@@ -1,7 +1,14 @@
 {
-  "version": "1.3.29",
-  "file": "km-bridge-update-1.3.29.bin",
-  "size": 1507472,
-  "sha256": "4ca35fe23aa47e4cbb06df150dc83974de8cb78d2387f1f41268bdbeb780c083",
-  "notes": "자리 수를 8칸 그림으로 표시, 블루투스 이름 뒤에 보드마다 다른 4글자"
+  "version": "1.3.30",
+  "file": "km-bridge-update-1.3.30.bin",
+  "size": 1508384,
+  "sha256": "016b686f100091c0771f47aad81ca2dde06a0014b84b9b7fe421a19f000df18a",
+  "notes": "작은 보드(ESP32-S3-Zero) 지원, 보드에 맞는 파일을 스스로 고름",
+  "boards": {
+    "zero": {
+      "file": "km-bridge-zero-update-1.3.30.bin",
+      "size": 1504688,
+      "sha256": "621ed208301baaad09dda85bd961d07a6969df25e4325943c9e7201373c0dad3"
+    }
+  }
 }

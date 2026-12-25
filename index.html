@@ -76,7 +76,7 @@ const ART = '<div class="art"><svg viewBox="0 0 210 96" fill="none" stroke-linec
   + '<rect x="144" y="24" width="52" height="48" rx="7" stroke="var(--faint)" stroke-width="2.5" fill="var(--soft)"/>'
   + '<text x="170" y="53" text-anchor="middle" font-size="12" font-weight="800" fill="var(--sub)" stroke="none">KM</text></svg></div>';
 const WHY = {
-  type: 'KM Bridge 펌웨어 파일이 아니에요', chip: '이 보드용 파일이 아니에요', size: '파일 크기가 맞지 않아요',
+  type: 'KM Bridge 펌웨어 파일이 아니에요', board: '다른 종류의 보드용 파일이에요', chip: '이 보드용 파일이 아니에요', size: '파일 크기가 맞지 않아요',
   busy: '보드가 이미 다른 업데이트를 받는 중이에요. 15초 뒤 다시 해 보세요', layout: '이 보드는 처음 한 번만 PC로 업데이트해야 해요',
   write: '보드에 쓰지 못했어요', verify: '보내는 중에 파일이 깨졌어요. 다시 해 보세요', seq: '보내다가 순서가 어긋났어요. 다시 해 보세요'};
 
@@ -241,7 +241,13 @@ function talk(link) {
 }
 
 /* ---------------------------------------------------------------- state */
-let L = null;           // what GitHub has: {version, file, size, sha256, notes}
+let L = null;           // what GitHub has: {version, file, size, sha256, notes, boards: {zero: {file, size, sha256}}}
+let board = 'devkitc';  // which board is connected: it says so itself ("board"); one that does not is the DevKitC
+// the file for the connected board: the top-level one is the DevKitC's (older pages and boards read only that)
+const F = () => {
+  const f = L && (L.boards && L.boards[board] || (board === 'devkitc' ? L : null));
+  return f && /^[\w.-]+\.bin$/.test(f.file) && /^[0-9a-f]{64}$/.test(f.sha256) && f.size > 0x10000 ? f : null;
+};
 let link = null, say = null;
 let cur = '';           // the board's version
 let V = {phase: HOW ? 'start' : 'nosupport'};
@@ -268,8 +274,9 @@ function draw() {
       + '<p class="cap">이 보드는 ' + esc(cur || '예전 버전') + '이에요. 여기서 올리는 방법은 ' + NEED + '부터 돼요.<br>컴퓨터에서 설정 화면(192.168.7.1)을 열고 ⚙ → 펌웨어 업데이트를 눌러 주세요.</p>'
       + btn('다른 보드 연결', 'connect()');
   } else if (v.phase === 'ready') {
-    const c2 = L ? verCmp(L.version, cur) : 0;
+    const c2 = L ? verCmp(L.version, cur) : 0, nofile = L && !F();
     if (!L) c.innerHTML = '<h2>새 버전을 확인하지 못했어요</h2><p class="cap">보드는 ' + esc(cur) + '이에요. 인터넷 연결을 확인하세요.</p>' + btn('다시 확인', 'recheck()', true);
+    else if (nofile) c.innerHTML = '<div class="big">' + ICON.x + '</div><h2>이 보드용 파일이 아직 없어요</h2><p class="cap">보드 ' + esc(cur) + ' · ' + esc(board) + '</p>' + btn('다시 확인', 'recheck()');
     else if (c2 > 0) c.innerHTML = '<h2>새 버전이 나왔어요</h2><div class="ver"><s>' + esc(cur) + '</s>' + ICON.arrow + '<span>' + esc(L.version) + '</span></div>'
       + '<p class="cap">' + (L.notes ? esc(L.notes) + '<br>' : '') + '30초쯤 걸리고 그동안 키보드·마우스가 멈춰요</p>' + btn('업데이트', 'update()', true);
     else c.innerHTML = '<div class="big ok">' + ICON.check + '</div><h2>최신 버전이에요</h2><p class="cap">보드 ' + esc(cur) + (c2 < 0 ? ' · 여기 올라온 것은 ' + esc(L.version) : '') + '</p>'
@@ -307,13 +314,14 @@ async function hello() {
   say = talk(link);
   let v = null;
   for (let i = 0; i < 2 && !v; i++) v = await say('fw v', 1500).catch(() => null);
-  if (v && v.ok) { cur = v.fw; return true; }
+  if (v && v.ok) { cur = v.fw; board = /^[a-z0-9]{1,16}$/.test(v.board || '') ? v.board : 'devkitc'; return true; }
   // an older board does not know "fw": ask the way the setup page does, for its version
   const s = await say('api a=status', 2500).catch(() => null);
   cur = s && s.fw || '';
+  board = 'devkitc';
   return false;
 }
-const BUILD = 4;      // shown at the bottom, so it is clear which copy of this page is open
+const BUILD = 5;      // shown at the bottom, so it is clear which copy of this page is open
 const chromeVer = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '?';
 const whyText = e => 'p' + BUILD + ' · ' + how + ' · Chrome ' + chromeVer + (android ? ' Android' : '') + ' · ' + (TRACE.length ? TRACE.join(' | ') : (e && (e.name + ' ' + e.message)) || '');
 window.copyWhy = () => { try { navigator.clipboard.writeText(V.why || ''); } catch (e) {} };
@@ -343,23 +351,24 @@ window.connect = async way => {
 };
 
 window.update = async () => {
-  if (!L) return;
+  const f = F();
+  if (!f) return;
   V = {phase: 'get', pct: 0}; draw();
   let u8;
   try {
-    const r = await fetch(L.file, {cache: 'no-store'});
+    const r = await fetch(f.file, {cache: 'no-store'});
     if (!r.ok) throw 0;
     const rd = r.body.getReader();
-    u8 = new Uint8Array(L.size);
+    u8 = new Uint8Array(f.size);
     let got = 0;
     for (;;) {
       const {value, done} = await rd.read();
       if (done) break;
-      if (got + value.length > L.size) throw 1;
-      u8.set(value, got); got += value.length; pct(Math.round(got / L.size * 100));
+      if (got + value.length > f.size) throw 1;
+      u8.set(value, got); got += value.length; pct(Math.round(got / f.size * 100));
     }
     const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8)), b => ('0' + b.toString(16)).slice(-2)).join('');
-    if (got !== L.size || h !== L.sha256) throw 1;
+    if (got !== f.size || h !== f.sha256) throw 1;
   } catch (e) {
     V = {phase: 'fail', msg: e === 1 ? '받은 파일이 올바르지 않아요. 잠시 뒤 다시 해 보세요' : '새 버전을 받지 못했어요. 인터넷 연결을 확인하세요'};
     return draw();
