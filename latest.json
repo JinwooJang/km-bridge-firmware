@@ -1,7 +1,7 @@
 {
-  "version": "1.3.27",
-  "file": "km-bridge-update-1.3.27.bin",
-  "size": 1501248,
-  "sha256": "8805a88806ef7040f7f1549bdab7dbc1086a61eaaf0e20c1eab255b13eb18539",
-  "notes": "새 디자인: 한눈에 보이는 설정, 밝은 화면, 설명은 물음표 뒤로"
+  "version": "1.3.28",
+  "file": "km-bridge-update-1.3.28.bin",
+  "size": 1505376,
+  "sha256": "ce09566e5e9f6d3d2705f82495bc6245a1aa5376e642d52c701301250117b3e6",
+  "notes": "블루투스 자리 수 표시: 8칸 중 몇 칸이 남았는지 홈에서 보여요"
 }
