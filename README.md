@@ -2,7 +2,7 @@
 
 ESP32-S3 보드 하나로 블루투스·USB 키보드와 마우스를 PC·폰 여러 대에 연결해 두고, 단축키나 마우스 버튼으로 입력 대상을 바꾸는 "KM Bridge"의 빌드된 펌웨어입니다.
 
-- 대상 보드: **ESP32-S3-DevKitC-1 N16R8** (플래시 16MB)
+- 대상 보드: **ESP32-S3-DevKitC-1 N16R8** (플래시 16MB), **ESP32-S3-Zero** (플래시 4MB). 보드마다 파일이 다릅니다.
 - 최신 파일: **[Releases](https://github.com/JinwooJang/km-bridge-firmware/releases/latest)**
 
 ## 파일
@@ -11,6 +11,7 @@ ESP32-S3 보드 하나로 블루투스·USB 키보드와 마우스를 PC·폰 �
 |---|---|
 | `km-bridge-update-x.x.x.bin` | 이미 KM Bridge가 들어 있는 보드를 **폰이나 PC의 설정 화면에서 업데이트**할 때 |
 | `km-bridge.bin` | 빈 보드에 **처음 설치**할 때 (PC에서 0x0 위치에 기록) |
+| `km-bridge-zero-update-x.x.x.bin`, `km-bridge-zero.bin` | **ESP32-S3-Zero**용 업데이트 파일과 처음 설치 파일 |
 | `SHA256SUMS.txt` | 파일이 온전한지 확인용 |
 
 ## 업데이트하기
@@ -31,7 +32,7 @@ ESP32-S3 보드 하나로 블루투스·USB 키보드와 마우스를 PC·폰 �
 2. 컴퓨터에서 `http://192.168.7.1` → ⚙ → **펌웨어 업데이트** → 받아 둔 파일을 고릅니다.
 
 - iPhone·iPad의 브라우저에는 USB로 보내는 기능이 없습니다. 컴퓨터나 갤럭시 폰에서 올리세요.
-- KM Bridge 펌웨어가 아닌 파일, 잘리거나 깨진 파일은 보드가 받지 않습니다.
+- KM Bridge 펌웨어가 아닌 파일, 다른 보드용 파일, 잘리거나 깨진 파일은 보드가 받지 않습니다.
 - 새 버전이 켜지지 않으면 보드가 이전 버전으로 저절로 돌아갑니다.
 
 ## 처음 설치하기 (PC, 한 번만)
@@ -39,8 +40,8 @@ ESP32-S3 보드 하나로 블루투스·USB 키보드와 마우스를 PC·폰 �
 빈 보드이거나 1.3.18 이하가 들어 있는 보드는 PC에서 한 번 기록해야 합니다.
 
 1. [esptool](https://docs.espressif.com/projects/esptool/)을 설치합니다: `pip install esptool`
-2. 보드의 **UART 단자**를 PC에 연결합니다.
-3. `km-bridge.bin` 을 받은 폴더에서 실행합니다.
+2. 보드의 **UART 단자**를 PC에 연결합니다. ESP32-S3-Zero는 **B 버튼을 누른 채** USB 선을 꽂습니다.
+3. `km-bridge.bin`(ESP32-S3-Zero는 `km-bridge-zero.bin`) 을 받은 폴더에서 실행합니다.
 
 ```
 python -m esptool --chip esp32s3 write_flash 0x0 km-bridge.bin
