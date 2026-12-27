@@ -1,14 +1,14 @@
 {
-  "version": "1.3.30",
-  "file": "km-bridge-update-1.3.30.bin",
-  "size": 1508384,
-  "sha256": "016b686f100091c0771f47aad81ca2dde06a0014b84b9b7fe421a19f000df18a",
-  "notes": "작은 보드(ESP32-S3-Zero) 지원, 보드에 맞는 파일을 스스로 고름",
+  "version": "1.4.12",
+  "file": "km-bridge-update-1.4.12.bin",
+  "size": 1625712,
+  "sha256": "852d76b357f3bca122d57ce3d013ee1a32cc77612998d20a7fd55c29c8d8ecb9",
+  "notes": "마우스 던져서 전환, 한영 고치기, 폰에서 글 보내기, 자리 비우면 잠금, 신호 세기",
   "boards": {
     "zero": {
-      "file": "km-bridge-zero-update-1.3.30.bin",
-      "size": 1504688,
-      "sha256": "621ed208301baaad09dda85bd961d07a6969df25e4325943c9e7201373c0dad3"
+      "file": "km-bridge-zero-update-1.4.12.bin",
+      "size": 1622016,
+      "sha256": "dc37e2c476682132e5490f1599ec93596902f25942f31973cd68178fc51bbc2c"
     }
   }
 }
