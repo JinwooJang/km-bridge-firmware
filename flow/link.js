@@ -1,0 +1,124 @@
+/*
+ * The board at the end of the USB cable, for the "flow" page (main/flow.h on the board).
+ *   - Android Chrome: WebUSB. Requests go to the device itself, no interface is claimed, so the
+ *     phone's own drivers (network, serial) are not in the way.
+ *   - Chrome / Edge on a computer: Web Serial, the same questions as text lines.
+ * What comes back stays in this page: its security policy (connect-src 'none') lets it send nothing.
+ */
+'use strict';
+window.KMLink = (() => {
+  const VID = 0x303A, KEY = 0x4D4B;
+  const android = /Android/i.test(navigator.userAgent);
+  const how = android && navigator.usb ? 'usb' : navigator.serial ? 'serial' : navigator.usb ? 'usb' : '';
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const enc = new TextEncoder(), dec = new TextDecoder();
+
+  /* one question at a time, whoever asks */
+  function serial1() {
+    let last = Promise.resolve();
+    return fn => { const p = last.then(fn, fn); last = p.catch(() => {}); return p; };
+  }
+
+  async function usb(dev) {
+    try { await dev.open(); } catch (e) { await sleep(700); await dev.open(); }
+    const setup = (request, value) => ({requestType: 'vendor', recipient: 'device', request, value, index: KEY});
+    const turn = serial1();
+    let id = Math.floor(Math.random() * 60000);
+    const L = {kind: 'usb', dead: false, dev, close: () => { L.dead = true; return dev.close().catch(() => {}); }};
+    L.line = (text, ms = 1500) => turn(async () => {
+      id = id % 65000 + 1;
+      const o = await dev.controlTransferOut(setup(0x4B, id), enc.encode(text));
+      if (o.status !== 'ok') { const e = new Error('refused'); e.old = true; throw e; }
+      for (const until = Date.now() + ms; Date.now() < until; await sleep(2)) {
+        const a = await dev.controlTransferIn(setup(0x4C, id), 255);
+        if (a.status !== 'ok') throw new Error('answer ' + a.status);
+        if (a.data && a.data.byteLength > 1 && a.data.getUint8(0) === 1)
+          return JSON.parse(dec.decode(new Uint8Array(a.data.buffer, a.data.byteOffset + 1, a.data.byteLength - 1)).trim());
+      }
+      throw new Error('no answer');
+    });
+    L.feed = (from, hide) => turn(async () => {
+      const a = await dev.controlTransferIn(setup(hide ? 0x4E : 0x4D, from), 255);
+      if (a.status !== 'ok') throw new Error('feed ' + a.status);
+      return new Uint8Array(a.data.buffer, a.data.byteOffset, a.data.byteLength);
+    });
+    return L;
+  }
+
+  async function com(port) {
+    await port.open({baudRate: 115200});
+    try { await port.setSignals({dataTerminalReady: true}); } catch (e) {}
+    const writer = port.writable.getWriter(), reader = port.readable.getReader(), turn = serial1();
+    const L = {kind: 'serial', dead: false, port};
+    let buf = '', waiter = null;
+    L.close = async () => {
+      L.dead = true;
+      try { await reader.cancel(); } catch (e) {}
+      try { reader.releaseLock(); } catch (e) {}
+      try { writer.releaseLock(); await port.close(); } catch (e) {}
+    };
+    (async () => {
+      const td = new TextDecoder();
+      try {
+        for (;;) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          buf += td.decode(value, {stream: true});
+          for (let i; (i = buf.indexOf('\n')) >= 0;) {
+            const line = buf.slice(0, i), at = line.indexOf('@@');
+            buf = buf.slice(i + 1);
+            if (at < 0 || !waiter) continue;        // the board's own log lines come along here
+            let j = null;
+            try { j = JSON.parse(line.slice(at + 2)); } catch (e) { continue; }
+            const w = waiter; waiter = null; w(j);
+          }
+        }
+      } catch (e) { /* unplugged */ }
+      L.dead = true;
+      if (waiter) waiter(null);
+    })();
+    L.line = (text, ms = 1500) => turn(() => new Promise((ok, no) => {
+      if (L.dead) return no(new Error('gone'));
+      const t = setTimeout(() => { waiter = null; no(new Error('no answer')); }, ms);
+      waiter = j => { clearTimeout(t); j ? ok(j) : no(new Error('gone')); };
+      writer.write(enc.encode(text + '\n')).catch(e => { clearTimeout(t); waiter = null; no(e); });
+    }));
+    L.feed = async (from, hide) => {
+      const r = await L.line('fw f ' + from + ' ' + (hide ? 1 : 0));
+      if (!r.ok) throw new Error('feed');
+      const u = new Uint8Array(r.h.length / 2);
+      for (let i = 0; i < u.length; i++) u[i] = parseInt(r.h.substr(2 * i, 2), 16);
+      return u;
+    };
+    return L;
+  }
+
+  /* pick: ask the person (needs their tap). Otherwise only a board that was allowed before; null = none there */
+  async function open(pick) {
+    if (how === 'usb') {
+      const dev = pick ? await navigator.usb.requestDevice({filters: [{vendorId: VID}]})
+        : (await navigator.usb.getDevices()).find(d => d.vendorId === VID);
+      return dev ? usb(dev).catch(async e => { try { await dev.close(); } catch (e2) {} throw e; }) : null;
+    }
+    if (how === 'serial') {
+      const port = pick ? await navigator.serial.requestPort({filters: [{usbVendorId: VID}]})
+        : (await navigator.serial.getPorts()).find(p => p.getInfo().usbVendorId === VID);
+      return port ? com(port) : null;
+    }
+    return null;
+  }
+
+  /* entries of one answer: {what, slot, key, mods, lang, hidden} */
+  function parse(u) {
+    if (u.length < 8 || u[0] !== 1 || u.length < 8 + 4 * u[6]) return null;
+    const list = [];
+    for (let i = 0; i < u[6]; i++) {
+      const o = 8 + 4 * i;
+      list.push({what: u[o] >> 4, slot: u[o] & 15, key: u[o + 1], mods: u[o + 2], lang: u[o + 3] & 3, hidden: !!(u[o + 3] & 4)});
+    }
+    return {open: !!(u[1] & 1), wait: !!(u[1] & 2), down: !!(u[1] & 4), active: u[2], digits: u[3], next: u[4] | u[5] << 8, list};
+  }
+
+  const watch = (on, fn) => { const h = how === 'usb' ? navigator.usb : how === 'serial' ? navigator.serial : null; if (h) h.addEventListener(on, fn); };
+  return {how, android, open, parse, watch, sleep};
+})();

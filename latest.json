@@ -1,14 +1,14 @@
 {
-  "version": "1.4.14",
-  "file": "km-bridge-update-1.4.14.bin",
-  "size": 1634416,
-  "sha256": "8850c1dd82bd4117e94589d1446d47785bcea1ce8c28fa5cc49c45776c2065d8",
-  "notes": "처음 쓸 때 보드 이름 정하기 · PC 절전·잠금 막기 · 초기화 뒤 옛 연결과 부딪히던 문제 고침",
+  "version": "1.4.15",
+  "file": "km-bridge-update-1.4.15.bin",
+  "size": 1641904,
+  "sha256": "8c9e7e30135804910560dfe5e3169eeeabe207b6314385fba709e78a7f60154a",
+  "notes": "치는 글자를 폰에 띄우는 글자 흐름 화면",
   "boards": {
     "zero": {
-      "file": "km-bridge-zero-update-1.4.14.bin",
-      "size": 1630704,
-      "sha256": "e1b428c3b581d9493bd492ff0eb2ad64e170b3f7442dc2bcfe3baa34036346a8"
+      "file": "km-bridge-zero-update-1.4.15.bin",
+      "size": 1638192,
+      "sha256": "94d3a1a8c75aece6c373df43abf19d285f6828bde66b73c1a728bb4e9078fdb8"
     }
   }
 }
