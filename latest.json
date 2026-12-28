@@ -1,14 +1,14 @@
 {
-  "version": "1.4.13",
-  "file": "km-bridge-update-1.4.13.bin",
-  "size": 1625824,
-  "sha256": "8c52499cbf5b7bd70db28fecbbbce63eb4b6c46f888386c4a18b462f9afbdbbd",
-  "notes": "저장한 잠금 PIN이 열린 창에 쳐질 수 있던 문제를 고침",
+  "version": "1.4.14",
+  "file": "km-bridge-update-1.4.14.bin",
+  "size": 1634416,
+  "sha256": "8850c1dd82bd4117e94589d1446d47785bcea1ce8c28fa5cc49c45776c2065d8",
+  "notes": "처음 쓸 때 보드 이름 정하기 · PC 절전·잠금 막기 · 초기화 뒤 옛 연결과 부딪히던 문제 고침",
   "boards": {
     "zero": {
-      "file": "km-bridge-zero-update-1.4.13.bin",
-      "size": 1622128,
-      "sha256": "741c2f9aea4acd96dd8b2d100b5e14853a512ea201c8bdac874fc94cc08dd586"
+      "file": "km-bridge-zero-update-1.4.14.bin",
+      "size": 1630704,
+      "sha256": "e1b428c3b581d9493bd492ff0eb2ad64e170b3f7442dc2bcfe3baa34036346a8"
     }
   }
 }
