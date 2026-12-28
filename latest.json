@@ -1,14 +1,14 @@
 {
-  "version": "1.4.12",
-  "file": "km-bridge-update-1.4.12.bin",
-  "size": 1625712,
-  "sha256": "852d76b357f3bca122d57ce3d013ee1a32cc77612998d20a7fd55c29c8d8ecb9",
-  "notes": "마우스 던져서 전환, 한영 고치기, 폰에서 글 보내기, 자리 비우면 잠금, 신호 세기",
+  "version": "1.4.13",
+  "file": "km-bridge-update-1.4.13.bin",
+  "size": 1625824,
+  "sha256": "8c52499cbf5b7bd70db28fecbbbce63eb4b6c46f888386c4a18b462f9afbdbbd",
+  "notes": "저장한 잠금 PIN이 열린 창에 쳐질 수 있던 문제를 고침",
   "boards": {
     "zero": {
-      "file": "km-bridge-zero-update-1.4.12.bin",
-      "size": 1622016,
-      "sha256": "dc37e2c476682132e5490f1599ec93596902f25942f31973cd68178fc51bbc2c"
+      "file": "km-bridge-zero-update-1.4.13.bin",
+      "size": 1622128,
+      "sha256": "741c2f9aea4acd96dd8b2d100b5e14853a512ea201c8bdac874fc94cc08dd586"
     }
   }
 }
