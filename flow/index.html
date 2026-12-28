@@ -34,7 +34,7 @@ button:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
 .pre{position:absolute;opacity:0;pointer-events:none;font-family:var(--display)}
 
 /* 기기 칸: 넓은 키캡 */
-.dock{position:fixed;left:0;top:0;z-index:2;width:var(--dw);height:66px;margin:-33px 0 0 calc(var(--dw)/-2);transform:translate(var(--x),var(--y));display:grid;grid-template-rows:auto 1fr;gap:3px;padding:9px 12px 7px 18px;text-align:start;border-radius:15px;background:var(--panel);color:var(--sub);box-shadow:inset 0 0 0 1.5px var(--line),0 5px 0 var(--line);cursor:grab;touch-action:none;overflow:hidden;transition:transform .38s cubic-bezier(.2,.9,.2,1),background .16s,color .16s,box-shadow .16s}
+.dock{position:fixed;left:0;top:0;z-index:2;width:var(--dw);height:var(--dh,66px);margin:calc(var(--dh,66px)/-2) 0 0 calc(var(--dw)/-2);transform:translate(var(--x),var(--y));display:grid;grid-template-rows:auto 1fr;gap:3px;padding:9px 12px 7px 18px;text-align:start;border-radius:15px;background:var(--panel);color:var(--sub);box-shadow:inset 0 0 0 1.5px var(--line),0 5px 0 var(--line);cursor:grab;touch-action:none;overflow:hidden;transition:transform .38s cubic-bezier(.2,.9,.2,1),background .16s,color .16s,box-shadow .16s}
 .dock::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--k)}
 .dock.on{background:var(--k);color:var(--cap-ink);box-shadow:0 6px 0 var(--ks)}
 .dock.drag{cursor:grabbing;z-index:4}
@@ -44,6 +44,8 @@ button:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
 .dock .cnt{flex:none;margin-left:auto;font-weight:500;font-variant-numeric:tabular-nums;opacity:.85}
 .dock .tx{display:flex;align-items:center;min-height:28px;font:400 24px/1.15 var(--display);white-space:pre;overflow:hidden;color:var(--ink)}
 .dock:not(.on) .tx{opacity:.5}
+.low .dock{padding:6px 12px 4px 18px;gap:0}
+.low .dock .tx{min-height:24px;font-size:20px}
 .dock.on .tx{color:var(--cap-ink)}
 .caret{flex:none;width:3px;height:21px;margin-left:2px;border-radius:2px;background:currentColor;opacity:0}
 .dock.on .caret{opacity:1;animation:bl 1s steps(2) infinite}
@@ -72,10 +74,15 @@ button:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
 #ctl #go{padding:0 18px;gap:8px;background:var(--ink);color:var(--bg);font-size:15px;box-shadow:0 4px 0 rgba(0,0,0,.35)}
 #ctl #go:active{box-shadow:0 1px 0 rgba(0,0,0,.35)}
 #ctl #go[hidden]{display:none}
+#ctl.slim{gap:5px;flex-wrap:nowrap}
+#ctl.slim button{min-width:40px;padding:0 8px}
+#ctl.slim button span,#ctl.tight button span{display:none}
+#ctl.slim #go{padding:0 14px;white-space:nowrap}
 #ctl.tight{gap:4px;flex-wrap:nowrap}
-#ctl.tight button{min-width:36px;width:36px;height:38px;padding:0}
+#ctl.tight button{min-width:0;width:var(--bw);height:var(--bh);padding:0}
 #ctl.tight #go{padding:0;font-size:0;gap:0}
-#ctl.tight button span{display:none}
+#ctl.solo button{display:none}
+#ctl.solo #go{display:flex;width:auto;padding:0 14px;font-size:14px;gap:6px}
 #card{position:fixed;inset:0;z-index:8;display:grid;place-items:center;padding:18px;background:rgba(8,10,16,.55)}
 #card[hidden]{display:none}
 #card>div{position:relative;width:min(400px,100%);max-height:100%;overflow:auto;padding:28px 22px 22px;border-radius:24px;background:var(--panel);color:var(--ink);text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.4)}
@@ -225,7 +232,8 @@ function decompose(s){
 /* ---------- 상태 ---------- */
 let W=1,H=1,DPR=1,dw=240,kw=104,kx=0,ky=0,capS=44,act=0,han=true,mask=false,snd=true,style=0,skin=0,pack=0,heat=0,heatTo=0,rate=0;
 let combo=0,lastKeyAt=-1e9,hot=0,fireUntil=0,rainUntil=0,snowUntil=0,stamp=null,cat=null;
-const DH=66,MG=14,GRID=26;
+let DH=66;
+const MG=14,GRID=26;
 const STYLES=['slide','toss','shoot'],STYLE_NAME=['미끄러지기','던지기','쏘기'];
 const L=[],PT=[],RP=[],stamps=[];
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -264,19 +272,27 @@ function dock(d,i){
 D.forEach(dock);
 function place(){
  D.forEach(d=>{const q=XY(d.dir);d.el.style.setProperty('--x',q[0]+'px');d.el.style.setProperty('--y',q[1]+'px');show(d);});
- const ctl=$('#ctl'),occ=n=>D.some(d=>d.dir===n);
- let x=W/2,y=ky+kw/2+100;
- ctl.style.maxWidth=(W-2*MG)+'px';
- ctl.classList.remove('tight');
- const cw=ctl.offsetWidth;
- let ok=false;
- if(H>W*1.15)y=Math.min(H-MG-DH-60,ky+kw/2+136);
- else for(const q of [[5,4,3,H-MG-6-DH/2],[7,0,1,MG+DH/2]]){
-  const lo=MG+(occ(q[0])?dw+12:0),hi=W-MG-(occ(q[2])?dw+12:0);
-  if(!occ(q[1])&&cw<=hi-lo){x=Math.max(lo+cw/2,Math.min(hi-cw/2,W/2));y=q[3];ok=true;break;}
+ const ctl=$('#ctl'),occ=n=>D.some(d=>d.dir===n),up=H>W*1.15;
+ let x=W/2,y=up?Math.min(H-MG-DH-60,ky+kw/2+136):ky+kw/2+100,ok=up;
+ ctl.style.maxWidth=(W-2*MG)+'px';ctl.className='';
+ /* a free edge, below or above; with less room, pictures instead of words */
+ for(const small of ['','slim']){
+  if(ok)break;
+  ctl.className=small;
+  const cw=ctl.offsetWidth;
+  for(const q of [[5,4,3,H-MG-6-DH/2],[7,0,1,MG+DH/2]]){
+   const lo=MG+(occ(q[0])?dw+12:0),hi=W-MG-(occ(q[2])?dw+12:0);
+   if(!occ(q[1])&&cw<=hi-lo){x=Math.max(lo+cw/2,Math.min(hi-cw/2,W/2));y=q[3];ok=true;break;}
+  }
+  /* devices all round, and still room under the key */
+  if(!ok&&y+26<H-MG-6-DH){ok=true;break;}
  }
- /* a low screen with devices all round: only the pictures, between the first two rows */
- if(!ok&&H<=W*1.15&&y+22>(occ(3)||occ(4)||occ(5)?H-MG-6-DH:H)-4){ctl.classList.add('tight');x=MG+ctl.offsetWidth/2;y=(MG+DH+ky-DH/2)/2;}
+ if(!ok){                              /* a low screen, devices all round: between the first two rows, beside the key */
+  ctl.className='tight'+(LV?'':' solo');
+  const n=Array.from(ctl.children).filter(e=>e.offsetWidth).length,gap=ky-DH/2-(MG+DH+6);
+  ctl.style.setProperty('--bw',Math.min(36,Math.floor((kx-kw/2-MG-10+4)/n-4))+'px');ctl.style.setProperty('--bh',Math.min(38,gap-8)+'px');
+  x=MG+ctl.offsetWidth/2;y=MG+DH+6+gap/2-2;
+ }
  ctl.style.setProperty('--x',x+'px');ctl.style.setProperty('--y',y+'px');
 }
 function show(d){
@@ -769,6 +785,7 @@ function drawCap(g,x,y,s,l,alpha,rot){
 }
 function size(){
  DPR=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;
+ DH=H<350?52:66;root.style.setProperty('--dh',DH+'px');root.classList.toggle('low',H<350);
  dw=Math.round(Math.max(104,Math.min(250,W*.27)));
  kw=Math.round(Math.max(72,Math.min(112,Math.min(W,H)*.25)));
  capS=Math.max(32,Math.min(50,Math.min(W,H)*.1));
