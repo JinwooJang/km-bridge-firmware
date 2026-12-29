@@ -49,8 +49,8 @@ footer a{color:var(--sub)}
   <div class="card" id="card"></div>
   <ol class="steps" id="steps">
     <li><span>보드의 <b>USB 단자</b>를 이 폰·컴퓨터에 연결</span></li>
-    <li><span><b>보드 연결</b> → 목록에서 <b>KM Bridge</b></span></li>
-    <li><span><b>업데이트</b> → 30초쯤 · 설정은 그대로</span></li>
+    <li><span><b>보드 연결</b> → 목록에서 <b>KM Bridge</b><br>새 보드는 <b>USB JTAG/serial</b></span></li>
+    <li><span><b>업데이트</b> → 30초쯤 · 설정은 그대로<br>새 보드는 <b>KM Bridge 넣기</b></span></li>
   </ol>
   <footer>지금 올라와 있는 버전 <span id="latest">확인 중</span> · <a href="https://github.com/JinwooJang/km-bridge-firmware/releases">파일로 받기</a> · <a href="flow/">글자 흐름 화면</a> · <span id="build"></span></footer>
 </main>
@@ -63,8 +63,12 @@ footer a{color:var(--sub)}
  *   - Chrome / Edge on a computer: Web Serial (the OS owns that interface there)
  * Either way the same text lines go over it ("fw v", "fw b", "fw d", "fw e");
  * the board answers each with one @@{json} line. Boards from 1.3.22.
+ *
+ * A board that has no KM Bridge yet shows the chip's own USB port (303A:1001).
+ * Espressif's esptool-js (esptool-js/, Apache-2.0) puts the first firmware there:
+ * the chip goes into download mode by the port's signals, no button needed.
  */
-const VID = 0x303A, NEED = '1.3.22';
+const VID = 0x303A, BLANK = 0x1001, NEED = '1.3.22';
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -198,6 +202,45 @@ async function openSerial(port) {
   })();
   return link;
 }
+/* The chip's own serial port through WebUSB, dressed as a SerialPort for esptool-js.
+ * Only where the phone leaves that port alone; else the phone's Web Serial is used. */
+function usbPort(dev) {
+  let run = false;
+  const sig = {dataTerminalReady: false, requestToSend: false};
+  const port = {readable: null, writable: null, getInfo: () => ({usbVendorId: dev.vendorId, usbProductId: dev.productId}),
+    open: async () => {
+      if (!dev.opened) await dev.open();
+      const all = dev.configuration.interfaces, data = all.find(i => i.alternates[0].interfaceClass === 10), comm = all.find(i => i.alternates[0].interfaceClass === 2);
+      port.comm = comm.interfaceNumber;
+      await dev.claimInterface(data.interfaceNumber); await dev.claimInterface(port.comm);
+      const ep = d => data.alternates[0].endpoints.find(e => e.direction === d).endpointNumber, i = ep('in'), o = ep('out');
+      run = true;
+      port.readable = new ReadableStream({
+        pull: async c => {
+          while (run) {
+            const r = await dev.transferIn(i, 64).catch(e => { if (run) throw e; return {}; });
+            if (r.status === 'stall') await dev.clearHalt('in', i);
+            else if (r.data && r.data.byteLength) return c.enqueue(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+          }
+        }, cancel: () => { run = false; }});
+      port.writable = new WritableStream({write: async u8 => { const r = await dev.transferOut(o, u8); if (r.status !== 'ok') throw new Error('out ' + r.status); }});
+    },
+    setSignals: async s => {
+      Object.assign(sig, s);
+      await dev.controlTransferOut({requestType: 'class', recipient: 'interface', request: 0x22, value: (sig.dataTerminalReady ? 1 : 0) | (sig.requestToSend ? 2 : 0), index: port.comm});
+    },
+    close: async () => { run = false; port.readable = port.writable = null; await dev.close(); }};
+  return port;
+}
+/* a board without KM Bridge: fresh = {port} or, on a phone that keeps the port to itself, {pick: true}: to be chosen once more as a serial port */
+let fresh = null;
+class Fresh extends Error {}
+async function freshUsb(dev) {
+  const port = usbPort(dev);
+  try { await port.open(); await port.close(); fresh = {port}; }
+  catch (e) { note('new: ' + (e.name || '') + ' ' + (e.message || '')); try { await dev.close(); } catch (e2) {} fresh = {pick: true}; }
+}
+
 /* pick: true = ask the person (needs their tap), false = only a board already allowed */
 let how = HOW;
 async function openLink(pick) {
@@ -205,6 +248,7 @@ async function openLink(pick) {
     const dev = pick ? await navigator.usb.requestDevice({filters: [{vendorId: VID}]})
       : (await navigator.usb.getDevices()).find(d => d.vendorId === VID);
     if (!dev) throw new Error('none');
+    if (dev.productId === BLANK) { TRACE = []; await freshUsb(dev); throw new Fresh(); }
     try { return await openUsb(dev); }
     catch (e) { try { await dev.close(); } catch (e2) {} throw e; }
   }
@@ -212,6 +256,7 @@ async function openLink(pick) {
   const port = pick ? await navigator.serial.requestPort(android ? {} : {filters: [{usbVendorId: VID}]})
     : (await navigator.serial.getPorts()).find(p => (p.getInfo().usbVendorId || VID) === VID);
   if (!port) throw new Error('none');
+  if (port.getInfo().usbProductId === BLANK) { fresh = {port}; throw new Fresh(); }
   return step('serial open', () => openSerial(port));
 }
 
@@ -269,6 +314,15 @@ function draw() {
       + (HOW === 'serial' ? '<p class="cap" style="margin:14px 0 0;font-size:13px">COM 포트를 못 쓰는 컴퓨터라면 보드를 연결한 채<br><a href="http://192.168.7.1/" style="color:var(--c0);font-weight:700">설정 화면(192.168.7.1)</a> → ⚙ → 업데이트</p>' : '');
   } else if (v.phase === 'busy') {
     c.innerHTML = '<h2><span class="spin"></span>' + esc(v.msg) + '</h2><p class="cap">&nbsp;</p>';
+  } else if (v.phase === 'new') {
+    if (fresh.pick && !navigator.serial) c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>새 보드의 첫 설치는 이 폰에서 안 돼요</h2>'
+      + '<p class="cap">컴퓨터의 <b>Chrome</b>이나 <b>Edge</b>에서 이 페이지를 열어 주세요.<br>한 번 넣은 뒤에는 이 폰에서도 업데이트할 수 있어요.</p>' + btn('다른 보드 연결', 'connect()');
+    else c.innerHTML = ART.replace('>KM<', '>NEW<') + '<h2>새 보드예요</h2><p class="cap">' + (v.msg ? esc(v.msg) : fresh.pick ? '누르면 목록이 한 번 더 나와요. 같은 보드를 골라 주세요' : '1분 안에 끝나요') + '</p>'
+      + btn('KM Bridge 넣기', 'install()', true) + (v.why ? '<p class="why" onclick="copyWhy()">' + esc(v.why) + '</p>' : '');
+  } else if (v.phase === 'in') {
+    c.innerHTML = '<div class="big ok">' + ICON.check + '</div><h2>KM Bridge ' + esc(L.version) + '을 넣었어요</h2><p class="cap">'
+      + (v.replug ? 'USB 선을 뽑았다가 다시 꽂으면 켜져요.<br>' : '') + (android ? '<b>네트워크에 로그인</b> 알림을 누르면 설정이 열려요' : '이제 설정을 열어 PC와 폰을 연결하세요') + '</p>'
+      + (android ? '' : '<a class="btn pri" style="text-decoration:none" href="http://192.168.7.1/">설정 열기</a>');
   } else if (v.phase === 'old') {
     c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>먼저 한 번은 컴퓨터에서 올려야 해요</h2>'
       + '<p class="cap">이 보드는 ' + esc(cur || '예전 버전') + '이에요. 여기서 올리는 방법은 ' + NEED + '부터 돼요.<br>컴퓨터에서 설정 화면(192.168.7.1)을 열고 ⚙ → 펌웨어 업데이트를 눌러 주세요.</p>'
@@ -294,8 +348,8 @@ function draw() {
     c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>업데이트되지 않았어요</h2>'
       + '<p class="cap">새 버전이 켜지지 않아 보드가 이전 버전(' + esc(v.seen) + ')으로 돌아왔어요</p>' + btn('다시 해 보기', 'update()');
   } else if (v.phase === 'fail') {
-    c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>업데이트하지 못했어요</h2><p class="cap">' + esc(v.msg) + '<br>보드는 지금 버전 그대로예요</p>'
-      + btn('다시 해 보기', v.again || 'update()', true);
+    c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>' + (v.first ? '넣지 못했어요' : '업데이트하지 못했어요') + '</h2><p class="cap">' + esc(v.msg) + (v.first ? '' : '<br>보드는 지금 버전 그대로예요') + '</p>'
+      + btn('다시 해 보기', v.again || 'update()', true) + (v.why ? '<p class="why" onclick="copyWhy()">' + esc(v.why) + '</p>' : '');
   }
 }
 const pct = p => { V.pct = p; const b = $('bar'); if (b) { b.style.width = p + '%'; $('pct').textContent = p; } };
@@ -321,7 +375,7 @@ async function hello() {
   board = 'devkitc';
   return false;
 }
-const BUILD = 5;      // shown at the bottom, so it is clear which copy of this page is open
+const BUILD = 6;      // shown at the bottom, so it is clear which copy of this page is open
 const chromeVer = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '?';
 const whyText = e => 'p' + BUILD + ' · ' + how + ' · Chrome ' + chromeVer + (android ? ' Android' : '') + ' · ' + (TRACE.length ? TRACE.join(' | ') : (e && (e.name + ' ' + e.message)) || '');
 window.copyWhy = () => { try { navigator.clipboard.writeText(V.why || ''); } catch (e) {} };
@@ -330,7 +384,8 @@ window.connect = async way => {
   how = way || HOW;
   try { link = await openLink(true); }
   catch (e) {
-    if (e.name === 'NotFoundError') V = {phase: 'start', msg: '목록에서 KM Bridge를 골라 주세요'};
+    if (e instanceof Fresh) V = {phase: 'new'};
+    else if (e.name === 'NotFoundError') V = {phase: 'start', msg: '목록에서 KM Bridge나 새 보드(USB JTAG/serial)를 골라 주세요'};
     else V = {phase: 'start', why: whyText(e), alt: how === 'usb' && !!navigator.serial,
       msg: e.message === 'nocdc' ? 'KM Bridge 보드가 아니에요'
         : how === 'serial' ? '보드를 열지 못했어요. 다른 창이나 프로그램이 쓰고 있으면 닫아 주세요'
@@ -350,12 +405,11 @@ window.connect = async way => {
   draw();
 };
 
-window.update = async () => {
-  const f = F();
-  if (!f) return;
+/* a file of this site, checked; null when it did not come (the card says so) */
+async function getFile(f, more) {
   V = {phase: 'get', pct: 0}; draw();
-  let u8;
   try {
+    let u8;
     const r = await fetch(f.file, {cache: 'no-store'});
     if (!r.ok) throw 0;
     const rd = r.body.getReader();
@@ -369,10 +423,84 @@ window.update = async () => {
     }
     const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8)), b => ('0' + b.toString(16)).slice(-2)).join('');
     if (got !== f.size || h !== f.sha256) throw 1;
+    return u8;
   } catch (e) {
-    V = {phase: 'fail', msg: e === 1 ? '받은 파일이 올바르지 않아요. 잠시 뒤 다시 해 보세요' : '새 버전을 받지 못했어요. 인터넷 연결을 확인하세요'};
-    return draw();
+    V = {phase: 'fail', ...more, msg: e === 1 ? '받은 파일이 올바르지 않아요. 잠시 뒤 다시 해 보세요' : '새 버전을 받지 못했어요. 인터넷 연결을 확인하세요'};
+    draw();
+    return null;
   }
+}
+
+/* ---------------------------------------------------------------- a new board
+ * The whole image, in two parts: the start of the flash (what makes it a KM Bridge) goes last, so a cable pulled
+ * half way leaves a board that is still "new". A board that already is one keeps its settings (nvs is left alone). */
+const NVS = [0x9000, 0x49000], APP = 0x50000;
+window.install = async () => {
+  let port = fresh.port;
+  if (!port) {
+    try { port = await navigator.serial.requestPort(); }
+    catch (e) { V = {phase: 'new', msg: e.name === 'NotFoundError' ? '같은 보드를 골라 주세요. 목록에 없으면 컴퓨터의 Chrome에서 이 페이지를 열어 주세요' : '보드를 열지 못했어요', why: e.name === 'NotFoundError' ? '' : whyText(e)}; return draw(); }
+  }
+  V = {phase: 'busy', msg: '보드 확인 중'}; draw();
+  let t = null, at = 'load';
+  const bad = (msg, why) => { V = {phase: 'fail', first: true, msg, why, again: 'connect()'}; draw(); };
+  const off = async () => { try { await t.disconnect(); } catch (e) {} };
+  try {
+    if (!L) await loadLatest();
+    if (!L) return bad('새 버전을 받지 못했어요. 인터넷 연결을 확인하세요');
+    const E = await import('./esptool-js/bundle.js');
+    at = 'open';
+    t = new E.Transport(port, false);
+    const jtag = x => new E.UsbJtagSerialReset(x);
+    const chip = new E.ESPLoader({transport: t, baudrate: 115200, terminal: {clean() {}, writeLine() {}, write() {}}, resetConstructors: {classicReset: jtag, usbJTAGSerialReset: jtag}});
+    at = 'connect';
+    await chip.main('default_reset');
+    const kind = chip.chip.CHIP_NAME, size = await chip.detectFlashSize();
+    board = size === '4MB' ? 'zero' : 'devkitc';
+    if (kind !== 'ESP32-S3' || (size !== '4MB' && size !== '16MB')) {
+      await chip.after('hard_reset', false).catch(() => {}); await off();
+      return bad(kind !== 'ESP32-S3' ? '이 보드(' + kind + ')에는 넣을 수 없어요. ESP32-S3 보드가 필요해요' : '메모리가 4MB나 16MB인 보드에만 넣을 수 있어요 (이 보드는 ' + (size || '알 수 없음') + ')');
+    }
+    at = 'read';
+    // is it one already? our app, and our layout (written last: without it an install was cut short)
+    const was = await chip.readFlash(APP, 0x100), tab = new DataView((await chip.readFlash(0x8000, 0x20)).slice().buffer);
+    const mine = String.fromCharCode(...was.subarray(0x50, 0x59)) === 'km_bridge' && tab.getUint16(0, true) === 0x50AA && tab.getUint32(4, true) === NVS[0] && tab.getUint32(8, true) === NVS[1] - NVS[0];
+    const f = board === 'devkitc' ? L.full : L.boards && L.boards[board] && L.boards[board].full;
+    if (!f || !/^[\w.-]+\.bin$/.test(f.file) || !/^[0-9a-f]{64}$/.test(f.sha256)) { await off(); return bad('이 보드용 파일이 아직 없어요'); }
+    const all = await getFile(f, {first: true, again: 'connect()'});
+    if (!all) return await off();
+    V = {phase: 'send', pct: 0}; draw();
+    at = 'write';
+    const parts = [[NVS[1], all.length], ...(mine ? [] : [NVS]), [0, NVS[0]]].map(([a, b]) => ({address: a, data: all.slice(a, b)}));
+    const total = parts.reduce((n, p) => n + p.data.length, 0), before = i => parts.slice(0, i).reduce((n, p) => n + p.data.length, 0);
+    await chip.writeFlash({fileArray: parts, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true,
+      reportProgress: (i, n) => pct(Math.min(99, Math.round((before(i) + n) / total * 100)))});      // each part is read back and compared (MD5)
+    at = 'restart';
+    V = {phase: 'busy', msg: 'KM Bridge로 켜는 중'}; draw();
+    // a KM Bridge that was sent into download mode by software stays there until this is cleared (RTC_CNTL_OPTION1_REG)
+    await chip.writeReg(0x6000812C, 0, 1).catch(() => {});
+    await chip.after('hard_reset', false).catch(() => {});
+    await off();
+    // KM Bridge has its own USB port: the chip's own one goes away once it runs
+    const there = async () => how === 'usb' && fresh.port ? (await navigator.usb.getDevices()).some(d => d.productId === BLANK)
+      : (await navigator.serial.getPorts()).some(p => p === port);
+    let on = true;
+    for (let i = 0; i < 30 && on; i++) { await sleep(500); on = await there().catch(() => false); }
+    V = {phase: 'in', replug: on}; draw();
+  } catch (e) {
+    if (t) await off();
+    note(at + ': ' + (e.name || '') + ' ' + (e.message || e));
+    bad(at === 'open' ? '보드를 열지 못했어요. 다른 창이나 프로그램이 쓰고 있으면 닫아 주세요'
+      : at === 'connect' ? '보드가 대답하지 않아요. BOOT 버튼을 누른 채 선을 다시 꽂고 해 보세요'
+      : at === 'load' ? '설치 도구를 받지 못했어요. 인터넷 연결을 확인하세요' : '넣는 중에 끊겼어요. 선을 뽑았다가 다시 꽂고 해 보세요', whyText(e));
+  }
+};
+
+window.update = async () => {
+  const f = F();
+  if (!f) return;
+  const u8 = await getFile(f);
+  if (!u8) return;
   V = {phase: 'send', pct: 0}; draw();
   let r;
   try {

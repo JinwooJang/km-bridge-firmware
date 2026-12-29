@@ -4,11 +4,21 @@
   "size": 1641904,
   "sha256": "8c9e7e30135804910560dfe5e3169eeeabe207b6314385fba709e78a7f60154a",
   "notes": "치는 글자를 폰에 띄우는 글자 흐름 화면",
+  "full": {
+    "file": "km-bridge-1.4.15.bin",
+    "size": 1969584,
+    "sha256": "988602e186782254fb6990fdc9ce78ea3888d8f8030ae94fe56cad25a7060e98"
+  },
   "boards": {
     "zero": {
       "file": "km-bridge-zero-update-1.4.15.bin",
       "size": 1638192,
-      "sha256": "94d3a1a8c75aece6c373df43abf19d285f6828bde66b73c1a728bb4e9078fdb8"
+      "sha256": "94d3a1a8c75aece6c373df43abf19d285f6828bde66b73c1a728bb4e9078fdb8",
+      "full": {
+        "file": "km-bridge-zero-1.4.15.bin",
+        "size": 1965872,
+        "sha256": "75e807a8e4588ecb44ae10e49f50f215fa0244bd8131ad0c501488b808e0f5b6"
+      }
     }
   }
 }
