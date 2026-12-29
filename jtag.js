@@ -42,7 +42,11 @@ export class Jtag {
     if (cap) this.bits++;
   }
   /* send what is queued; the kept bits come back as bytes, first bit lowest */
-  async run() {
+  run() {
+    let t; const late = new Promise((ok, no) => { t = setTimeout(() => no(new Error('debug port: no answer')), 8000); });
+    return Promise.race([this.run1(), late]).finally(() => clearTimeout(t));
+  }
+  async run1() {
     this.put(); this.last = -1;
     const need = Math.ceil(this.bits / 8);
     if (need) this.n.push(10);
@@ -101,4 +105,132 @@ export class Jtag {
     const r2 = await this.id();
     return r2[0] === 0x120034E5 ? r2 : r.concat(r2);
   }
+}
+
+/* ---------------------------------------------------------------- the chip through its debug port */
+const DDR = 104, BOX = 0x3FC8A000, BUF = 0x3FC90000, STEP = 0x10000;
+const rsr = (sr, a) => 0x030000 | sr << 8 | a << 4, wsr = (sr, a) => 0x130000 | sr << 8 | a << 4;
+const RTC = 0x60008000;
+const words = u8 => { const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), o = []; for (let i = 0; i < u8.length; i += 4) o.push(v.getUint32(i, true)); return o; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+export class S3 {
+  constructor(jtag) { this.j = jtag; }
+  exec(ins) { this.j.write(REG.dir0exec, ins); }
+  async dsr() { this.j.read(REG.dsr); return (await this.j.run())[0]; }
+  async until(what, ms, ok) {
+    for (const end = Date.now() + ms; ;) { const s = await this.dsr(); if (ok(s)) return s; if (Date.now() > end) throw new Error(what + ' ' + s.toString(16)); await wait(2); }
+  }
+  /* a wrong or missed instruction shows here */
+  async check(what) {
+    const s = await this.dsr();
+    if (s & 0xA) { this.j.write(REG.dsr, 0xF); await this.j.run(); throw new Error(what + ' ' + s.toString(16)); }
+  }
+  async halt() {
+    const j = this.j;
+    j.reset(); j.power(0x07); j.power(0x87);
+    j.write(REG.dcrset, 0x1); j.write(REG.dsr, 0xFFFFFFFF);
+    if (!(await this.dsr() & 0x10)) j.write(REG.dcrset, 0x3);       // (asked twice, it would stop again right after starting)
+    await this.until('stop', 1500, s => s & 0x10);
+    j.write(REG.dcrclr, 0x2);
+    // its watchdogs would restart it: RTC (off), "super" (fed by itself)
+    await this.poke([[RTC + 0xB0, 0x50D83AA1], [RTC + 0x98, 0], [RTC + 0xB0, 0], [RTC + 0xB8, 0x8F1D312A]]);
+    const swd = (await this.load(RTC + 0xB4, 1))[0];
+    await this.poke([[RTC + 0xB4, (swd | 0x80000000) >>> 0], [RTC + 0xB8, 0]]);
+  }
+  async poke(list) { for (const [a, v] of list) await this.store(a, [v]); }
+  async store(addr, list) {
+    const j = this.j;
+    j.write(REG.ddr, addr); this.exec(rsr(DDR, 3)); j.write(REG.dir0, 0x0070F0 | 3 << 8);     // sddr32.p a3
+    for (const v of list) j.write(REG.ddrexec, v);
+    await this.check('store');
+  }
+  async load(addr, n) {
+    const j = this.j;
+    j.write(REG.ddr, addr); this.exec(rsr(DDR, 3)); this.exec(0x0070E0 | 3 << 8);              // lddr32.p a3
+    for (let i = 0; i < n; i++) j.read(i < n - 1 ? REG.ddrexec : REG.ddr);
+    const r = await j.run();
+    await this.check('load');
+    return r;
+  }
+  set(sr, v) { this.j.write(REG.ddr, v); this.exec(rsr(DDR, 3)); this.exec(wsr(sr, 3)); }
+  /* start at pc with interrupts off */
+  go(pc) {
+    this.set(72, 0); this.exec(0x002010); this.set(73, 1); this.exec(0x002010);     // register window 0 (rsync)
+    this.set(182, pc); this.set(198, 0x00040023);                                   // EPC6, EPS6
+    this.exec(0xF1E000);                                                            // rfdo
+  }
+  /* restart the chip: down: into its download mode, else into what is in the flash. The second is done by its watchdog:
+   * only so does it look at the BOOT pin again (a board plugged in with BOOT held would stay in download mode) */
+  async restart(down) {
+    await this.poke([[RTC + 0x12C, down ? 1 : 0]]);
+    if (!down) {
+      await this.poke([[RTC + 0xB0, 0x50D83AA1], [RTC + 0x9C, 10000], [RTC + 0x98, 0xD0000102], [RTC + 0xB0, 0]]);
+      this.j.write(REG.dcrclr, 0x1); return void await this.j.run().catch(() => {});      // no debugger any more
+    }
+    this.j.write(REG.ddr, RTC); this.exec(rsr(DDR, 3)); this.j.write(REG.dir0, 0x0070F0 | 3 << 8);
+    this.j.write(REG.ddrexec, 0x80000000 | this.opt0);
+    await this.j.run().catch(() => {});
+  }
+  /* whatever is running now: stop it, and have the chip start again in its own download mode */
+  async download(again) {
+    await this.halt();
+    this.opt0 = (await this.load(RTC, 1))[0] & 0x7FFFFFFF;
+    await this.restart(true); await wait(300);
+    // the plug may have gone and come back meanwhile: then it has to be opened again
+    try { await this.halt(); }
+    catch (e) { if (!again) throw e; await this.j.close(); this.j = await again(); await this.halt(); }
+  }
+
+  /* ---- the flash, by the little program (jtag_stub.js) */
+  async begin(stub) {
+    this.stub = stub;
+    const code = Uint8Array.from(atob(stub.code), c => c.charCodeAt(0)), w = words(code);
+    await this.store(stub.at, w);
+    const back = await this.load(stub.at, w.length);
+    if (back.some((v, i) => v !== w[i])) throw new Error('program not stored');
+    const id = (await this.op(1, 0, 0x1000000, 0, 3000))[0];
+    return {id, size: 2 ** (id >> 16 & 0xFF)};
+  }
+  async op(op, addr, len, buf, ms) {
+    await this.store(BOX, [op, addr, len, buf, 0xFFFF]);
+    this.go(this.stub.start);
+    await this.j.run();
+    await wait(1);
+    await this.until('op ' + op, ms, s => s & 0x10);
+    const r = await this.load(BOX + 16, 5);
+    if (r[0]) throw new Error('op ' + op + ' at ' + addr.toString(16) + ': ' + r[0].toString(16));
+    return r.slice(1);
+  }
+  async readFlash(addr, len) { await this.op(3, addr, len, BUF, 3000); const w = await this.load(BUF, len / 4), u = new Uint8Array(len), v = new DataView(u.buffer); w.forEach((x, i) => v.setUint32(4 * i, x, true)); return u; }
+  /* data at addr (a multiple of 4 KB); told: bytes done so far */
+  async writeFlash(addr, data, told) {
+    for (let at = 0; at < data.length;) {
+      const n = Math.min(STEP - (addr + at) % STEP, data.length - at), part = data.subarray(at, at + n);
+      if (part.every(b => b === 0xFF)) await this.op(5, addr + at, n + 4095 & ~4095, 0, 8000);
+      else { const u = new Uint8Array(n + 3 & ~3).fill(0xFF); u.set(part); await this.store(BUF, words(u)); await this.op(2, addr + at, u.length, BUF, 8000); }
+      at += n; if (told) told(at);
+    }
+  }
+  async md5(addr, len) { const r = await this.op(4, addr, len, BUF, 20000), u = new Uint8Array(16), v = new DataView(u.buffer); r.forEach((x, i) => v.setUint32(4 * i, x, true)); return Array.from(u, b => ('0' + b.toString(16)).slice(-2)).join(''); }
+}
+
+/* MD5 (RFC 1321): the chip's ROM can do it, a browser cannot */
+export function md5(u8) {
+  const K = Array.from({length: 64}, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) | 0), S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  const n = u8.length, m = new Uint8Array((n + 72 >> 6) * 64), v = new DataView(m.buffer), w = new Int32Array(16);
+  m.set(u8); m[n] = 0x80; v.setUint32(m.length - 8, n * 8 >>> 0, true); v.setUint32(m.length - 4, Math.floor(n / 2 ** 29), true);
+  let a = 0x67452301, b = 0xEFCDAB89 | 0, c = 0x98BADCFE | 0, d = 0x10325476;
+  for (let at = 0; at < m.length; at += 64) {
+    for (let i = 0; i < 16; i++) w[i] = v.getInt32(at + 4 * i, true);
+    let A = a, B = b, C = c, D = d;
+    for (let i = 0; i < 64; i++) {
+      const r = i >> 4, f = r === 0 ? B & C | ~B & D : r === 1 ? D & B | ~D & C : r === 2 ? B ^ C ^ D : C ^ (B | ~D), g = [i, 5 * i + 1, 3 * i + 5, 7 * i][r] & 15;
+      const x = A + f + K[i] + w[g] | 0, s = S[4 * r + (i & 3)];
+      A = D; D = C; C = B; B = B + (x << s | x >>> 32 - s) | 0;
+    }
+    a = a + A | 0; b = b + B | 0; c = c + C | 0; d = d + D | 0;
+  }
+  v.setInt32(0, a, true); v.setInt32(4, b, true); v.setInt32(8, c, true); v.setInt32(12, d, true);
+  return Array.from(m.subarray(0, 16), x => ('0' + x.toString(16)).slice(-2)).join('');
 }
