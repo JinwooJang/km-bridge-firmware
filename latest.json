@@ -1,23 +1,23 @@
 {
-  "version": "1.4.18",
-  "file": "km-bridge-update-1.4.18.bin",
-  "size": 1812464,
-  "sha256": "b49f673116d90fc58247f8d6967014b8f97a531369958d2be108b3d793e26b41",
-  "notes": "인터넷 없이 되는 재미있는 기능(치는 글자 날리기), 폰 스크롤과 소리 단추 고침",
+  "version": "1.4.19",
+  "file": "km-bridge-update-1.4.19.bin",
+  "size": 1822736,
+  "sha256": "db613feeb7519956c526b8dba7391150471a1d15523878cd84816fd2c6a5beee",
+  "notes": "보드를 USB 선으로 꽂은 PC·폰에서도 키보드·마우스 쓰기 (설정에서 켜기)",
   "full": {
-    "file": "km-bridge-1.4.18.bin",
-    "size": 2140144,
-    "sha256": "65f621aed540a55b40d91c6c78cbcc0f7c9ad52a8b508fa2902802842d9ccf05"
+    "file": "km-bridge-1.4.19.bin",
+    "size": 2150416,
+    "sha256": "86048f060c170d520752c5abbb46fd93c12790251ad7df8531c8da5000a5ca45"
   },
   "boards": {
     "zero": {
-      "file": "km-bridge-zero-update-1.4.18.bin",
-      "size": 1808752,
-      "sha256": "de67830fe151c54c02f79d0beb6acbaf776e9a83967bed606a7c07ed5f37e19a",
+      "file": "km-bridge-zero-update-1.4.19.bin",
+      "size": 1819024,
+      "sha256": "ddf1941280eba014c7652130f6bf660965bcc7bbd02ea3f50c3f97ce31e65208",
       "full": {
-        "file": "km-bridge-zero-1.4.18.bin",
-        "size": 2136432,
-        "sha256": "20fe6b82f3f61561663a2798731f7cddba82963c3e76b0f5e7049df8fac71a9f"
+        "file": "km-bridge-zero-1.4.19.bin",
+        "size": 2146704,
+        "sha256": "5c957eb05236f579863ef6b59239afa6e4a71f7820186f209a393ff24845e9bc"
       }
     }
   }
