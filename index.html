@@ -235,10 +235,22 @@ function usbPort(dev) {
 /* a board without KM Bridge: fresh = {port} or, on a phone that keeps the port to itself, {pick: true}: to be chosen once more as a serial port */
 let fresh = null;
 class Fresh extends Error {}
+/* does the phone let us at the chip's debug port? (only asks the chip who it is) */
+async function probe(dev) {
+  let j = null;
+  try {
+    j = new (await import('./jtag.js')).Jtag(dev);
+    await j.open();
+    note('jtag open');
+    const id = await Promise.race([j.id(), sleep(4000).then(() => { throw new Error('no answer'); })]);
+    note('jtag ' + id.map(x => x.toString(16)).join(' '));
+  } catch (e) { note('jtag: ' + (e.name || '') + ' ' + (e.message || '')); }
+  if (j) await j.close();
+}
 async function freshUsb(dev) {
   const port = usbPort(dev);
   try { await port.open(); await port.close(); fresh = {port}; }
-  catch (e) { note('new: ' + (e.name || '') + ' ' + (e.message || '')); try { await dev.close(); } catch (e2) {} fresh = {pick: true}; }
+  catch (e) { note('new: ' + (e.name || '') + ' ' + (e.message || '')); try { await dev.close(); } catch (e2) {} fresh = {pick: true}; await probe(dev); }
 }
 
 /* pick: true = ask the person (needs their tap), false = only a board already allowed */
@@ -317,7 +329,7 @@ function draw() {
   } else if (v.phase === 'new') {
     if (fresh.pick && !navigator.serial) c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>새 보드의 첫 설치는 이 폰에서 안 돼요</h2>'
       + '<p class="cap">컴퓨터의 <b>Chrome</b>이나 <b>Edge</b>에서 이 페이지를 열어 주세요.<br>한 번 넣은 뒤에는 이 폰에서도 업데이트할 수 있어요.</p>' + btn('다른 보드 연결', 'connect()');
-    else c.innerHTML = ART.replace('>KM<', '>NEW<') + '<h2>새 보드예요</h2><p class="cap">' + (v.msg ? esc(v.msg) : fresh.pick ? '누르면 목록이 한 번 더 나와요. 같은 보드를 골라 주세요' : '1분 안에 끝나요') + '</p>'
+    else c.innerHTML = ART.replace('>KM<', '>NEW<') + '<h2>새 보드예요</h2><p class="cap">' + (v.msg ? esc(v.msg) : fresh.pick ? '이 폰에서 넣는 방법을 만드는 중이에요. 아래 회색 글씨를 알려 주세요' : '1분 안에 끝나요') + '</p>'
       + btn('KM Bridge 넣기', 'install()', true) + (v.why ? '<p class="why" onclick="copyWhy()">' + esc(v.why) + '</p>' : '');
   } else if (v.phase === 'in') {
     c.innerHTML = '<div class="big ok">' + ICON.check + '</div><h2>KM Bridge ' + esc(L.version) + '을 넣었어요</h2><p class="cap">'
@@ -375,7 +387,7 @@ async function hello() {
   board = 'devkitc';
   return false;
 }
-const BUILD = 7;      // shown at the bottom, so it is clear which copy of this page is open
+const BUILD = 8;      // shown at the bottom, so it is clear which copy of this page is open
 const chromeVer = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '?';
 const whyText = e => 'p' + BUILD + ' · ' + how + ' · Chrome ' + chromeVer + (android ? ' Android' : '') + ' · ' + (TRACE.length ? TRACE.join(' | ') : (e && (e.name + ' ' + e.message)) || '');
 window.copyWhy = () => { try { navigator.clipboard.writeText(V.why || ''); } catch (e) {} };
@@ -392,7 +404,7 @@ async function connect1(way, auto) {
   try { link = await openLink(!auto); }
   catch (e) {
     if (auto && !(e instanceof Fresh)) return;      // the button is still there
-    if (e instanceof Fresh) V = {phase: 'new'};
+    if (e instanceof Fresh) V = {phase: 'new', why: fresh.pick ? whyText() : ''};
     else if (e.name === 'NotFoundError') V = {phase: 'start', msg: '목록에서 KM Bridge나 새 보드(USB JTAG/serial)를 골라 주세요'};
     else V = {phase: 'start', why: whyText(e), alt: how === 'usb' && !!navigator.serial,
       msg: e.message === 'nocdc' ? 'KM Bridge 보드가 아니에요'
