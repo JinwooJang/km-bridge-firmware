@@ -375,15 +375,23 @@ async function hello() {
   board = 'devkitc';
   return false;
 }
-const BUILD = 6;      // shown at the bottom, so it is clear which copy of this page is open
+const BUILD = 7;      // shown at the bottom, so it is clear which copy of this page is open
 const chromeVer = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '?';
 const whyText = e => 'p' + BUILD + ' · ' + how + ' · Chrome ' + chromeVer + (android ? ' Android' : '') + ' · ' + (TRACE.length ? TRACE.join(' | ') : (e && (e.name + ' ' + e.message)) || '');
 window.copyWhy = () => { try { navigator.clipboard.writeText(V.why || ''); } catch (e) {} };
-window.connect = async way => {
+/* auto: a board this browser may already use was plugged in (or is there when the page opens): nothing to press */
+let busy = false;
+window.connect = async (way, auto) => {
+  if (busy) return;
+  busy = true;
+  try { await connect1(way, auto); } finally { busy = false; }
+};
+async function connect1(way, auto) {
   if (link) { link.close(); link = null; }
   how = way || HOW;
-  try { link = await openLink(true); }
+  try { link = await openLink(!auto); }
   catch (e) {
+    if (auto && !(e instanceof Fresh)) return;      // the button is still there
     if (e instanceof Fresh) V = {phase: 'new'};
     else if (e.name === 'NotFoundError') V = {phase: 'start', msg: '목록에서 KM Bridge나 새 보드(USB JTAG/serial)를 골라 주세요'};
     else V = {phase: 'start', why: whyText(e), alt: how === 'usb' && !!navigator.serial,
@@ -400,10 +408,10 @@ window.connect = async way => {
   if (!ok && !cur) {      // opened, but the board never answered
     const why = whyText() + ' | no answer';
     link.close(); link = null;
-    V = {phase: 'start', msg: '보드가 대답하지 않아요. 아래 회색 글씨를 알려 주세요', why, alt: how === 'usb' && !!navigator.serial};
+    V = auto ? {phase: 'start'} : {phase: 'start', msg: '보드가 대답하지 않아요. 아래 회색 글씨를 알려 주세요', why, alt: how === 'usb' && !!navigator.serial};
   } else V = {phase: ok ? 'ready' : 'old'};
   draw();
-};
+}
 
 /* a file of this site, checked; null when it did not come (the card says so) */
 async function getFile(f, more) {
@@ -438,7 +446,7 @@ const NVS = [0x9000, 0x49000], APP = 0x50000;
 window.install = async () => {
   let port = fresh.port;
   if (!port) {
-    try { port = await navigator.serial.requestPort(); }
+    try { port = (await navigator.serial.getPorts()).find(p => p.getInfo().usbProductId === BLANK) || await navigator.serial.requestPort(); }
     catch (e) { V = {phase: 'new', msg: e.name === 'NotFoundError' ? '같은 보드를 골라 주세요. 목록에 없으면 컴퓨터의 Chrome에서 이 페이지를 열어 주세요' : '보드를 열지 못했어요', why: e.name === 'NotFoundError' ? '' : whyText(e)}; return draw(); }
   }
   V = {phase: 'busy', msg: '보드 확인 중'}; draw();
@@ -542,9 +550,18 @@ window.update = async () => {
 };
 
 draw();
-loadLatest();
+const first = loadLatest();
 $('build').textContent = 'p' + BUILD;
-if (HOW === 'usb') navigator.usb.addEventListener('disconnect', () => { if (link && V.phase === 'ready') { link = null; V = {phase: 'start', msg: '선이 빠졌어요'}; draw(); } });
+/* A browser shows a board to a page only after the person has picked it once; from then on it is recognised by itself. */
+if (HOW) {
+  const io = HOW === 'usb' ? navigator.usb : navigator.serial, auto = () => { if (V.phase === 'start') connect('', true); };
+  io.addEventListener('connect', () => setTimeout(auto, 600));
+  io.addEventListener('disconnect', () => {
+    if (V.phase !== 'new' && !(link && V.phase === 'ready')) return;
+    link = null; V = {phase: 'start', msg: '선이 빠졌어요. 다시 꽂으면 이어서 해요'}; draw();
+  });
+  first.then(auto);
+}
 </script>
 </body>
 </html>
