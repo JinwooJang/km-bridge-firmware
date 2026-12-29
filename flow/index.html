@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <!-- what is typed stays here: this page may load its own files and can send nothing anywhere -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'none'; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>KM Bridge 글자 흐름</title>
+<link rel="manifest" href="app.webmanifest">
+<meta name="theme-color" content="#e7e9ef">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 /* one file, always loaded whole: fonts cut into pieces by letter would tell the server which letters were typed */
@@ -74,6 +76,7 @@ button:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
 #ctl #go{padding:0 18px;gap:8px;background:var(--ink);color:var(--bg);font-size:15px;box-shadow:0 4px 0 rgba(0,0,0,.35)}
 #ctl #go:active{box-shadow:0 1px 0 rgba(0,0,0,.35)}
 #ctl #go[hidden]{display:none}
+.home i{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:16px;background:rgb(111,155,255);box-shadow:0 7px 0 rgb(73,102,168);color:#14161c;font:400 32px/1 var(--display);margin-bottom:14px}
 #ctl.slim{gap:5px;flex-wrap:nowrap}
 #ctl.slim button{min-width:40px;padding:0 8px}
 #ctl.slim button span,#ctl.tight button span{display:none}
@@ -894,6 +897,7 @@ bSkin.addEventListener('click',()=>{setSkin((skin+1)%SKINS.length);paint();keep(
 bMask.addEventListener('click',()=>{mask=!mask;paint();place();D.forEach(show);keep();});
 if(document.fullscreenEnabled)bFull.addEventListener('click',()=>{try{if(document.fullscreenElement)document.exitFullscreen();else root.requestFullscreen();}catch(err){}});
 else bFull.hidden=true;
+if(matchMedia('(display-mode:fullscreen)').matches)bFull.hidden=true;      /* opened from its icon: fills the screen already */
 document.querySelectorAll('#ctl button,#lang').forEach(b=>b.addEventListener('pointerup',()=>setTimeout(()=>b.blur(),0)));
 $('#lang').addEventListener('click',()=>{unlock();if(LV){LV.turn();return;}user();setHan(!han);});
 addEventListener('resize',size);
@@ -909,7 +913,7 @@ pack=Math.max(0,PACKS.findIndex(p=>p.id===S0.pack));
 style=S0.style%STYLES.length||0;
 skin=S0.skin>=0&&S0.skin<SKINS.length?S0.skin:matchMedia('(prefers-color-scheme:dark)').matches?1:0;
 mask=!!S0.mask;
-function keep(){wr(SETK,{snd:snd,pack:PACKS[pack].id,style:style,skin:skin,mask:mask,dirs:dirs});}
+function keep(){wr(SETK,{snd:snd,pack:PACKS[pack].id,style:style,skin:skin,mask:mask,dirs:dirs,home:S0.home});}
 /* a place chosen here counts until the place on the board changes */
 function keepDirs(){D.forEach(d=>{if(d.slot!=null&&d.dir!==d.home)dirs[d.slot]=[d.dir,d.d];else delete dirs[d.slot];});keep();}
 
@@ -1023,6 +1027,7 @@ cardEl.addEventListener('click',e=>{
  const a=e.target.dataset&&e.target.dataset.a;
  if(a==='x'){if(LV&&LV.code){LV.code='';LV.skip=true;}shut();paintGo();}
  else if(a==='q')cardEl.classList.toggle('tips');
+ else if(a==='home'){shut();const p=homeAsk;homeAsk=null;if(p)p.prompt();}
 });
 const WHY={
  ios:['iPhone·iPad에서는 연결할 수 없어요','이 기기의 브라우저에는 USB로 보드와 이야기하는 기능이 없어요. 갤럭시 폰이나 컴퓨터에서 열어 주세요.'],
@@ -1112,7 +1117,7 @@ async function take(l,h){
 }
 function drawDone(){
  cardEl.querySelectorAll('.digits i').forEach(e=>{e.className='ok';});
- arp();setTimeout(()=>{shut();paintGo();},380);
+ arp();setTimeout(()=>{shut();paintGo();setTimeout(offerHome,1200);},380);
 }
 async function rescan(l){               /* one device a second: names, places and what is switched on change rarely */
  const s=l.scan;l.scan=(s+1)%8;
@@ -1141,6 +1146,21 @@ async function loop(l){
 }
 function checkMute(){const m=!!LV&&snd&&!(AC&&AC.state==='running');if(m!==mute){mute=m;bSnd.classList.toggle('tap',m);paint();place();}}
 addEventListener('pointerdown',()=>{if(LV){unlock();setTimeout(checkMute,60);}},true);
+/* kept on the phone: from the second time on it opens without internet, from an icon of its own */
+let homeAsk=null,saved=false;
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
+ navigator.serviceWorker.ready.then(()=>{saved=true;offerHome();});
+}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();homeAsk=e;offerHome();});
+addEventListener('appinstalled',()=>{homeAsk=null;});
+let offered=false;
+function offerHome(){                   /* once a visit, and no more than three times in all */
+ const n=S0.home||0;
+ if(offered||!homeAsk||!saved||!LV||!LV.open||!cardEl.hidden||n>2)return;
+ offered=true;S0.home=n+1;keep();
+ card('<div class="home"><i>가</i></div><h2>홈 화면에 두면 인터넷 없이 열려요</h2><button class="big" data-a="home">홈 화면에 추가</button><button class="low" data-a="x">나중에</button>');
+}
 /* a desk screen stays on */
 let lockS=null;
 async function awake(){try{if(LV&&!document.hidden&&navigator.wakeLock)lockS=await navigator.wakeLock.request('screen');}catch(e){}}
