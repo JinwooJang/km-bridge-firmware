@@ -3,13 +3,15 @@
  *   - Android Chrome: WebUSB. Requests go to the device itself, no interface is claimed, so the
  *     phone's own drivers (network, serial) are not in the way.
  *   - Chrome / Edge on a computer: Web Serial, the same questions as text lines.
- * What comes back stays in this page: its security policy (connect-src 'none') lets it send nothing.
+ *   - The page as the board itself serves it (192.168.7.1/flow, tools/pack_web.py): a WebSocket back to the board.
+ *     No internet and no permission needed.
+ * What comes back stays in this page: its security policy (connect-src 'none', on the board only the board) lets it send nothing.
  */
 'use strict';
 window.KMLink = (() => {
   const VID = 0x303A, KEY = 0x4D4B;
   const android = /Android/i.test(navigator.userAgent);
-  const how = android && navigator.usb ? 'usb' : navigator.serial ? 'serial' : navigator.usb ? 'usb' : '';
+  const how = document.documentElement.dataset.board ? 'net' : android && navigator.usb ? 'usb' : navigator.serial ? 'serial' : navigator.usb ? 'usb' : '';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -93,8 +95,32 @@ window.KMLink = (() => {
     return L;
   }
 
+  function net() {
+    return new Promise((ok, no) => {
+      const ws = new WebSocket('ws://' + location.host + '/flow/ws'), turn = serial1();
+      const L = {kind: 'net', dead: false, close: () => { L.dead = true; try { ws.close(); } catch (e) {} }};
+      let waiter = null;
+      const end = () => { L.dead = true; no(new Error('gone')); if (waiter) waiter(null); };
+      const slow = setTimeout(() => { L.close(); end(); }, 4000);
+      ws.binaryType = 'arraybuffer';
+      ws.onopen = () => { clearTimeout(slow); ok(L); };
+      ws.onclose = ws.onerror = () => { clearTimeout(slow); end(); };
+      ws.onmessage = e => { const w = waiter; waiter = null; if (w) w(e.data); };
+      const ask = (text, ms) => turn(() => new Promise((yes, no2) => {
+        if (L.dead) return no2(new Error('gone'));
+        /* an answer that comes too late would be taken for the next one: start over */
+        const t = setTimeout(() => { waiter = null; L.close(); no2(new Error('no answer')); }, ms);
+        waiter = d => { clearTimeout(t); d === null ? no2(new Error('gone')) : yes(d); };
+        ws.send(text);
+      }));
+      L.line = (text, ms = 3000) => ask(text.replace(/^fw /, ''), ms).then(JSON.parse);
+      L.feed = (from, hide) => ask('f ' + from + ' ' + (hide ? 1 : 0), 3000).then(d => new Uint8Array(d));
+    });
+  }
+
   /* pick: ask the person (needs their tap). Otherwise only a board that was allowed before; null = none there */
   async function open(pick) {
+    if (how === 'net') return net();
     if (how === 'usb') {
       const dev = pick ? await navigator.usb.requestDevice({filters: [{vendorId: VID}]})
         : (await navigator.usb.getDevices()).find(d => d.vendorId === VID);
@@ -116,9 +142,12 @@ window.KMLink = (() => {
       const o = 8 + 4 * i;
       list.push({what: u[o] >> 4, slot: u[o] & 15, key: u[o + 1], mods: u[o + 2], lang: u[o + 3] & 3, hidden: !!(u[o + 3] & 4)});
     }
-    return {open: !!(u[1] & 1), wait: !!(u[1] & 2), down: !!(u[1] & 4), active: u[2], digits: u[3], next: u[4] | u[5] << 8, list};
+    const m = 8 + 4 * u[6], mouse = u[1] & 8 && u.length >= m + 6 ? {x: u[m] | u[m + 1] << 8, y: u[m + 2] | u[m + 3] << 8, w: u[m + 4], b: u[m + 5]} : null;
+    return {mouse, open: !!(u[1] & 1), wait: !!(u[1] & 2), down: !!(u[1] & 4), active: u[2], digits: u[3], next: u[4] | u[5] << 8, list};
   }
 
-  const watch = (on, fn) => { const h = how === 'usb' ? navigator.usb : how === 'serial' ? navigator.serial : null; if (h) h.addEventListener(on, fn); };
+  const watch = (on, fn) => {
+    if (how === 'net') { if (on === 'connect') setInterval(fn, 2000); return; }       // nothing tells: try again and again
+    const h = how === 'usb' ? navigator.usb : how === 'serial' ? navigator.serial : null; if (h) h.addEventListener(on, fn); };
   return {how, android, open, parse, watch, sleep};
 })();

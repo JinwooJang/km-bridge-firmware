@@ -28,6 +28,7 @@
 :root[data-theme=dark]{--bg:#0f1116;--ink:#f3f4f7;--sub:#a3aabb;--panel:#1a1d27;--line:#303646;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
+.wv{overflow:hidden auto;scrollbar-width:none}.wv body{height:calc(100vh + 6px);overflow:visible}
 body{background:var(--bg) center/384px 384px;color:var(--ink);font:500 14px/1.4 var(--body);touch-action:none;user-select:none;-webkit-user-select:none}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #cf{pointer-events:none;z-index:5}
@@ -50,6 +51,8 @@ button:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
 .low .dock .tx{min-height:24px;font-size:20px}
 .dock.on .tx{color:var(--cap-ink)}
 .caret{flex:none;width:3px;height:21px;margin-left:2px;border-radius:2px;background:currentColor;opacity:0}
+.tx mark{background:var(--cap-ink);color:var(--panel);border-radius:3px;box-shadow:0 0 0 1px var(--cap-ink)}
+.dock:not(.on) .tx mark{background:none;color:inherit;box-shadow:none}
 .dock.on .caret{opacity:1;animation:bl 1s steps(2) infinite}
 @keyframes bl{50%{opacity:0}}
 
@@ -75,7 +78,8 @@ button:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
 /* 보드 연결 */
 #ctl #go{padding:0 18px;gap:8px;background:var(--ink);color:var(--bg);font-size:15px;box-shadow:0 4px 0 rgba(0,0,0,.35)}
 #ctl #go:active{box-shadow:0 1px 0 rgba(0,0,0,.35)}
-#ctl #go[hidden]{display:none}
+#ctl button[hidden]{display:none}
+.next{margin:4px 0 16px;padding:13px;border-radius:12px;border:2px dashed #4285f4;color:#4285f4;font-weight:700;font-size:15px}
 .home i{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:16px;background:rgb(111,155,255);box-shadow:0 7px 0 rgb(73,102,168);color:#14161c;font:400 32px/1 var(--display);margin-bottom:14px}
 #ctl.slim{gap:5px;flex-wrap:nowrap}
 #ctl.slim button{min-width:40px;padding:0 8px}
@@ -120,6 +124,7 @@ button:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
 <div id="info"><div id="rate"></div></div>
 <div id="ctl">
   <button id="go"></button>
+  <button id="bHome" title="첫 화면" aria-label="첫 화면으로" hidden></button>
   <button id="bSnd" aria-pressed="true"></button>
   <button id="bPack" title="소리 종류" aria-label="소리 종류 바꾸기"></button>
   <button id="bFx" class="go" title="효과 보기" aria-label="효과 보기"></button>
@@ -139,6 +144,8 @@ button:focus-visible{outline:3px solid #ffb400;outline-offset:3px}
 'use strict';
 const A=window.FLOW_ASSETS||{};
 const $=s=>document.querySelector(s),root=document.documentElement;
+const NET=KMLink.how==='net';            /* the board itself serves this page: it is there, nothing to choose */
+const WV=/; wv\)/.test(navigator.userAgent);  /* Android's sign-in window: no full screen in there */
 const cb=$('#cb'),cf=$('#cf'),xb=cb.getContext('2d'),xf=cf.getContext('2d');
 const INK=[20,22,28],TAU=6.283;
 const R=(a,b)=>a+Math.random()*(b-a),RS=()=>Math.random()<.5?-1:1;
@@ -170,8 +177,8 @@ const ICON={
  ph:'<rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/>'
 };
 const UI={
- slide:'<path d="M3 12h13M12 7l5 5-5 5M20 6v12"/>',
- toss:'<path d="M4 19C6 7 14 5 20 15M20 15l-4.2-.6M20 15l.6-4.2"/>',
+ toss:'<path d="M3 19C6 3 16 3 20 16M20 16l-4.4-1.6M20 16l1.4-4.4"/>',
+ hop:'<path d="M2 18C3.5 5 7.5 5 9 18c1-8 4-8 5 0 .8-5 3-5 3.8 0M20 18h2"/>',
  shoot:'<path d="M2 9h6M2 15h6M11 12h10M17 8l4 4-4 4"/>',
  eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
  eyeOff:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><path d="M4 4l16 16"/>',
@@ -180,9 +187,12 @@ const UI={
  pack:'<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
  fx:'<path d="M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
  skin:'<path d="M12 3a9 9 0 100 18c1.4 0 2-.9 2-1.9 0-1.1-.7-1.5-.7-2.5 0-.9.8-1.6 1.9-1.6H17a4 4 0 004-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11.5" r="1"/><circle cx="10.5" cy="7.5" r="1"/><circle cx="15" cy="7.5" r="1"/>',
+ home:'<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6"/>',
  full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'
 };
-const KEYICON={enter:'M19 5v7a2 2 0 01-2 2H6M10 10l-4 4 4 4',back:'M9 6h10a1 1 0 011 1v10a1 1 0 01-1 1H9l-5-6 5-6zM12 10l4 4M16 10l-4 4',space:'M5 10v4h14v-4'};
+const KEYICON={enter:'M19 5v7a2 2 0 01-2 2H6M10 10l-4 4 4 4',back:'M9 6h10a1 1 0 011 1v10a1 1 0 01-1 1H9l-5-6 5-6zM12 10l4 4M16 10l-4 4',space:'M5 10v4h14v-4',
+ click:'M12 3.5a5.5 5.5 0 015.5 5.5v6a5.5 5.5 0 01-11 0V9A5.5 5.5 0 0112 3.5zM12 3.5V10M6.5 10h11M9.3 6.8v.6',rclick:'M12 3.5a5.5 5.5 0 015.5 5.5v6a5.5 5.5 0 01-11 0V9A5.5 5.5 0 0112 3.5zM12 3.5V10M6.5 10h11M14.7 6.8v.6',
+ wup:'M6 14l6-6 6 6',wdown:'M6 10l6 6 6-6'};
 const svg=p=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>';
 
 /* ---------- 두벌식 ---------- */
@@ -237,7 +247,7 @@ let W=1,H=1,DPR=1,dw=240,kw=104,kx=0,ky=0,capS=44,act=0,han=true,mask=false,snd=
 let combo=0,lastKeyAt=-1e9,hot=0,fireUntil=0,rainUntil=0,snowUntil=0,stamp=null,cat=null;
 let DH=66;
 const MG=14,GRID=26;
-const STYLES=['slide','toss','shoot'],STYLE_NAME=['미끄러지기','던지기','쏘기'];
+const STYLES=['toss','hop','shoot'],STYLE_NAME=['포물선으로 던지기','통통 튀기기','곧게 쏘기'];
 const L=[],PT=[],RP=[],stamps=[];
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const isDark=()=>SKINS[skin].th==='dark';
@@ -254,10 +264,10 @@ function dock(d,i){
  const el=document.createElement('button');
  el.className='dock';
  el.setAttribute('aria-label',d.n+'(으)로 전환');
- el.innerHTML='<span class="hd">'+svg(ICON[d.ic])+'<span class="nm"></span><span class="cnt"></span></span><span class="tx"><span class="t"></span><i class="caret"></i></span>';
+ el.innerHTML='<span class="hd">'+svg(ICON[d.ic])+'<span class="nm"></span><span class="cnt"></span></span><span class="tx"><span class="t"></span><i class="caret"></i><span class="t2"></span></span>';
  el.querySelector('.nm').textContent=d.n;
- d.el=el;d.t=el.querySelector('.t');d.cnt=el.querySelector('.cnt');
- d.keys=[];d.src=[];d.num=0;d.han=true;
+ d.el=el;d.t=el.querySelector('.t');d.t2=el.querySelector('.t2');d.cnt=el.querySelector('.cnt');
+ clear(d);d.num=0;d.han=true;
  let st=null;
  el.addEventListener('pointerdown',e=>{unlock();el.setPointerCapture(e.pointerId);st={x:e.clientX,y:e.clientY,drag:false};});
  el.addEventListener('pointermove',e=>{
@@ -266,10 +276,10 @@ function dock(d,i){
   if(!st.drag)return;
   let best=0,bd=1e9;
   for(let n=0;n<8;n++){const c=XY(n),q=Math.hypot(c[0]-e.clientX,c[1]-e.clientY);if(q<bd){bd=q;best=n;}}
-  if(best!==d.dir){const o=D.find(q=>q.dir===best);if(o)o.dir=d.dir;d.dir=best;place();if(LV)keepDirs();}
+  if(best!==d.dir){const o=D.find(q=>q.dir===best);if(o)o.dir=d.dir;d.dir=best;place();}
  });
- el.addEventListener('pointerup',()=>{if(st&&!st.drag){if(LV)LV.go(d.slot);else{user();sw(i);}}st=null;el.classList.remove('drag');el.blur();});
- el.addEventListener('pointercancel',()=>{st=null;el.classList.remove('drag');});
+ el.addEventListener('pointerup',()=>{if(st&&st.drag&&LV)LV.place();if(st&&!st.drag){if(LV)LV.go(d.slot);else{user();sw(i);}}st=null;el.classList.remove('drag');el.blur();});
+ el.addEventListener('pointercancel',()=>{if(st&&st.drag&&LV)LV.place();st=null;el.classList.remove('drag');});
  devs.appendChild(el);
 }
 D.forEach(dock);
@@ -298,10 +308,63 @@ function place(){
  }
  ctl.style.setProperty('--x',x+'px');ctl.style.setProperty('--y',y+'px');
 }
+/* The text of a device: keys (letters as typed, or whole characters once the caret has been moved), the caret so many
+ * from the end (rt), the other end of what is selected (sel) and whether the last syllable is still being put together. */
+function clear(d){d.keys=[];d.src=[];d.trig=null;d.rt=0;d.sel=null;d.open=false;}
+function posOf(d){d.rt=Math.min(d.rt||0,d.keys.length);return d.keys.length-d.rt;}
+function put(d,ch,src){d.keys.splice(posOf(d),0,ch);d.src.splice(posOf(d)-1,0,src||null);d.num++;if(d.keys.length>120){d.keys.splice(0,40);d.src.splice(0,40);d.trig=null;d.sel=null;}}
+/* letters still in the air arrive now */
+function flush(i){
+ const d=D[i];
+ for(let k=0;k<L.length;){const l=L[k];if(l.i===i&&!l.back&&(l.kind==='ch'||l.kind==='enter')){if(l.kind==='enter')clear(d);else put(d,l.ch,l.src);L.splice(k,1);}else k++;}
+}
+/* whole characters: from here on a letter does not join the one before it */
+function settle(d){
+ const p=posOf(d),one=(k,s)=>{const c=Array.from(compose(k));return c.length===k.length?[k,s]:[c,c.map(()=>null)];},l=one(d.keys.slice(0,p),d.src.slice(0,p)),r=one(d.keys.slice(p),d.src.slice(p));
+ d.keys=l[0].concat(r[0]);d.src=l[1].concat(r[1]);d.rt=r[0].length;d.open=false;d.trig=null;
+}
+/* the characters from a to b go: they tumble out of the box */
+function cut(i,a,b){
+ const d=D[i],gone=d.keys.splice(a,b-a),r=d.el.getBoundingClientRect(),n=Math.min(gone.length,14);
+ d.src.splice(a,b-a);d.rt=d.keys.length-a;d.sel=null;d.trig=null;show(d);
+ if(!gone.length)return;
+ bump(d.el,gone.length>1);
+ if(!reduce)for(let k=0;k<n;k++)spawn({type:'cap',i:i,kind:'ch',ch:gone[k],x:r.left+26+(dw-52)*(k+.5)/n,y:r.top+r.height*.6,vx:R(-140,140),vy:R(-330,-160),g:1500,vr:R(-8,8),decay:1.3,size:capS*.62,fade:3});
+}
+function word(d,p,way,mac){
+ const k=d.keys,sp=q=>k[q]===' ';
+ if(way<0){while(p>0&&sp(p-1))p--;while(p>0&&!sp(p-1))p--;}
+ else if(mac){while(p<k.length&&sp(p))p++;while(p<k.length&&!sp(p))p++;}
+ else{while(p<k.length&&!sp(p))p++;while(p<k.length&&sp(p))p++;}
+ return p;
+}
+/* where: 'start' 'end' 'left' 'right' 'wleft' 'wright'; ext: with Shift, it selects */
+function goTo(i,d,where,mac){
+ const p=posOf(d),n=d.keys.length;
+ return where==='start'?0:where==='end'?n:where==='left'?Math.max(0,p-1):where==='right'?Math.min(n,p+1):word(d,p,where==='wleft'?-1:1,mac);
+}
+function move(i,where,ext,mac){
+ const d=D[i];flush(i);settle(d);
+ const p=posOf(d),s=d.sel;let to=goTo(i,d,where,mac);
+ if(ext){if(s==null)d.sel=p;}
+ else{if(s!=null&&s!==p&&(where==='left'||where==='right'))to=where==='left'?Math.min(s,p):Math.max(s,p);d.sel=null;}
+ d.rt=d.keys.length-to;if(d.sel===to)d.sel=null;
+ show(d);
+}
+function selAll(i){const d=D[i];flush(i);settle(d);d.rt=0;d.sel=d.keys.length?0:null;show(d);}
+/* what is selected goes; false: nothing was */
+function cutSel(i){const d=D[i];if(d.sel==null)return false;flush(i);const p=posOf(d),s=Math.min(d.sel,d.keys.length);if(s===p){d.sel=null;return false;}cut(i,Math.min(p,s),Math.max(p,s));return true;}
+/* Delete, or as far as "where" */
+function erase(i,where,mac){
+ if(cutSel(i))return;
+ const d=D[i];flush(i);settle(d);
+ const p=posOf(d),to=goTo(i,d,where,mac);cut(i,Math.min(p,to),Math.max(p,to));
+}
 function show(d){
- const t=Array.from(compose(d.keys)),fs=W<=560?19:24,n=Math.max(2,Math.floor((dw-36)/(fs*.94)));
- const tail=t.slice(-n);
- d.t.textContent=mask?'•'.repeat(tail.length):tail.join('');
+ const p=posOf(d),l=Array.from(compose(d.keys.slice(0,p))),t=l.concat(Array.from(compose(d.keys.slice(p)))),c=l.length,fs=W<=560?19:24,n=Math.max(2,Math.floor((dw-36)/(fs*.94)));
+ const from=c>=t.length-n?Math.max(0,t.length-n):Math.max(0,c-2),a=d.sel==null?c:Math.min(c,d.sel),b=d.sel==null?c:Math.max(c,d.sel);
+ const part=(x,y)=>{x=Math.max(from,x);y=Math.min(from+n,y);return x<y?mask?'•'.repeat(y-x):esc(t.slice(x,y).join('')):'';},sel=a<b?'<mark>'+part(a,b)+'</mark>':'';
+ d.t.innerHTML=part(0,a)+(c===b?sel:'');d.t2.innerHTML=(c===a&&a<b?sel:'')+part(b,t.length);
  d.cnt.textContent=d.num?d.num.toLocaleString('ko-KR'):'';
 }
 function setAct(){
@@ -331,7 +394,7 @@ function unlock(){
    NOISE=AC.createBuffer(1,AC.sampleRate*.25,AC.sampleRate);
    const b=NOISE.getChannelData(0);for(let n=0;n<b.length;n++)b[n]=Math.random()*2-1;
   }
-  if(AC.state==='suspended')AC.resume();
+  if(AC.state!=='running')AC.resume().then(checkMute).catch(()=>{});
   if(!smpLoaded&&A.snd){
    smpLoaded=true;
    Object.keys(A.snd).forEach(k=>{SMP[k]=[];A.snd[k].forEach(b64=>{try{const bin=atob(b64),u=new Uint8Array(bin.length);for(let n=0;n<bin.length;n++)u[n]=bin.charCodeAt(n);AC.decodeAudioData(u.buffer,buf=>SMP[k].push(buf),()=>{});}catch(err){}});});
@@ -609,19 +672,28 @@ function caret(i){
 function fly(ch,i,o){
  o=o||{};
  const kind=o.kind||'ch';
- let p0=[kx,ky],p1=o.to||(kind==='puck'?P(i):caret(i));
+ let p0=o.from||[kx,ky],p1=o.to||(kind==='puck'?P(i):caret(i));
  if(o.back){const t=p0;p0=p1;p1=t;}
  const dx=p1[0]-p0[0],dy=p1[1]-p0[1],len=Math.hypot(dx,dy)||1,nx=-dy/len,ny=dx/len;
- let sty=kind==='puck'?'slide':STYLES[style];
- if(reduce&&sty==='toss')sty='slide';
- const k=sty==='shoot'?0:(Math.random()-.5)*(sty==='toss'?.3:.16);
- const dur=kind==='puck'?300:sty==='slide'?340:sty==='toss'?470:170;
- L.push({ch:ch,i:i,src:o.src,kind:kind,sty:sty,big:!!o.big,t0:performance.now(),dur:dur,p0:p0,p1:p1,cx:(p0[0]+p1[0])/2+nx*k*len,cy:(p0[1]+p1[1])/2+ny*k*len,len:len,back:!!o.back,spin:RS()*(sty==='toss'?TAU:.35),tilt:(Math.random()-.5)*.3,gh:[]});
+ const sty=kind==='puck'||reduce?'slide':STYLES[style];
+ const k=sty==='slide'?(Math.random()-.5)*.16:0;
+ const dur=kind==='puck'?300:sty==='slide'?340:sty==='toss'?480:sty==='hop'?600:150;
+ /* thrown: as high as the screen allows; straight up or down it swings out to a side, or no curve would show */
+ let up=0,side=0;
+ if(sty==='toss'){
+  up=Math.max(80,Math.min(H*.34,len*.42));
+  for(let n=0;n<20;n++){let top=1e9;for(let t=.05;t<1;t+=.05)top=Math.min(top,p0[1]+dy*t-4*up*t*(1-t));if(top>=Math.min(capS*.7,p0[1],p1[1]))break;up*=.85;}
+  if(Math.abs(dx)<len*.5)side=(dx<0?-1:dx>0?1:RS())*Math.min(W*.2,len*.4);
+ }
+ L.push({up:up,side:side,hops:0,ch:ch,i:i,src:o.src,kind:kind,sty:sty,big:!!o.big,t0:performance.now(),dur:dur,p0:p0,p1:p1,cx:(p0[0]+p1[0])/2+nx*k*len,cy:(p0[1]+p1[1])/2+ny*k*len,len:len,back:!!o.back,spin:(dx<0?-1:1)*Math.PI*2,tilt:(Math.random()-.5)*.3,gh:[]});
 }
 function bump(el,big){if(!reduce)el.animate([{scale:big?'1.08 .9':'1.035 .94'},{scale:'1'}],{duration:big?260:170,easing:'cubic-bezier(.2,1.6,.4,1)'});}
 function arrive(l){
  const d=D[l.i],p=l.p1;
  if(l.back){bump($('#cap'));return;}
+ if(l.kind==='show'){bump(d.el);if(l.sty==='shoot')chips(p[0],p[1],l.i,8,1);return;}
+ if(l.sty==='shoot')chips(p[0],p[1],l.i,4,.8);
+ if(l.kind==='mouse'){bump(d.el);if(l.ch.endsWith('click')){ripple(p[0],p[1],d.c,360,24,2.6);chips(p[0],p[1],l.i,5,.7);}return;}
  if(l.kind==='puck'){bump(d.el,true);chips(p[0],p[1],l.i,12,1);landSound(l.i,true);return;}
  bump(d.el,l.big);
  if(l.big)chips(p[0],p[1],l.i,6,.8);
@@ -629,22 +701,67 @@ function arrive(l){
   react(d,l.i,true);
   chips(p[0],p[1],l.i,14,1.1);landSound(l.i,true);
   const c=P(l.i);ripple(c[0],c[1],d.c,520,34,1.6);
-  d.keys=[];d.src=[];d.trig=null;
+  clear(d);
   const vx=c[0]-kx,vy=c[1]-ky,m=Math.hypot(vx,vy)||1;
   const a=d.t.animate([{transform:'none',opacity:1},{transform:'translate('+vx/m*70+'px,'+vy/m*36+'px)',opacity:0}],{duration:240,easing:'ease-in'});
-  a.onfinish=()=>show(d);
+  d.t2.textContent='';a.onfinish=()=>show(d);
   return;
  }
  if(l.kind==='chip'){landSound(l.i);return;}
- d.keys.push(l.ch);d.src.push(l.src||null);if(d.keys.length>120){d.keys.splice(0,40);d.src.splice(0,40);d.trig=null;}
- d.num++;landSound(l.i);show(d);react(d,l.i);
+ put(d,l.ch,l.src);landSound(l.i);show(d);react(d,l.i);
+}
+
+/* ---------- 마우스: 가운데 키 옆의 마우스가 따라 움직이고, 지금 쓰는 기기 칸에 포인터가 보인다 ---------- */
+const MS={at:-1e9,ox:0,oy:0,x:.5,y:.5,b:0,wheel:0,roll:0,sent:0,rip:0,tr:[]};
+function msHome(){                      /* beside the key; where a device is in the way, under it */
+ const s=Math.max(24,kw*.3),beside=kx+kw/2+s*1.6<W-MG-dw-6;
+ return [kx+kw/2+s*(beside?.95:.75),beside?ky+kw*.3:ky+DH/2+14+s*.72,s];
+}
+/* where the pointer is in the box of the device in use */
+function msAt(i){const p=P(i),w=dw/2-14,h=DH/2-12;return [p[0]-w+2*w*MS.x,p[1]-h+2*h*MS.y];}
+function msMove(dx,dy){
+ const now=performance.now(),lim=(v,a)=>Math.max(-a,Math.min(a,v));
+ MS.at=now;
+ MS.x=Math.max(0,Math.min(1,MS.x+dx/1400));MS.y=Math.max(0,Math.min(1,MS.y+dy/800));
+ MS.ox=lim(MS.ox+dx*.12,12);MS.oy=lim(MS.oy+dy*.12,9);
+ if(!reduce&&now-MS.rip>150&&Math.abs(dx)+Math.abs(dy)>5){MS.rip=now;const h=msHome();ripple(h[0]+MS.ox,h[1]+MS.oy,D[act].c,230,16,3.4);}
+}
+function msThrow(icon,i){const h=msHome();fly(icon,i,{kind:'mouse',from:[h[0],h[1]],to:msAt(i)});}
+function msClick(n,i){MS.at=performance.now();MS.flash=MS.at;MS.last=n;keySound(false,true,i);msThrow(n===2?'rclick':'click',i);}
+function msWheel(n){                    /* up is positive; a fast wheel throws no more than one in 90 ms */
+ const now=performance.now();MS.at=now;MS.roll+=n;MS.wheel=n>0?1:-1;MS.spin=now;
+ if(now-MS.sent>90){MS.sent=now;keySound(false,true,act);msThrow(n>0?'wup':'wdown',act);}
+}
+function drawMouse(now,dt){
+ const age=now-MS.at,a=Math.max(0,Math.min(1,(4200-age)/600));
+ if(a<=0||!D[act]){MS.tr.length=0;return;}
+ const k=Math.pow(.0009,dt);MS.ox*=k;MS.oy*=k;
+ const h=msHome(),s=h[2],x=h[0]+MS.ox,y=h[1]+MS.oy,d=D[act],g=xf,hh=s*1.45,down=b=>(MS.b&1<<b-1)||(MS.last===b&&now-MS.flash<130);
+ g.save();g.globalAlpha=a;g.translate(x,y);g.rotate(MS.ox*.012);
+ g.fillStyle='rgba(0,0,0,.18)';rr(g,-s/2,-hh/2+5,s,hh,s*.5);g.fill();
+ g.fillStyle=rgb(d.s);rr(g,-s/2,-hh/2+2.5,s,hh,s*.5);g.fill();
+ g.fillStyle=rgb(d.c);rr(g,-s/2,-hh/2,s,hh,s*.5);g.fill();
+ g.save();rr(g,-s/2,-hh/2,s,hh,s*.5);g.clip();
+ [1,2].forEach(b=>{g.fillStyle=down(b)?rgb(INK):rgb(d.h);g.fillRect(b===1?-s/2:1,-hh/2,s/2-1,hh*.42);});
+ g.restore();
+ g.fillStyle=down(3)||now-(MS.spin||-1e9)<140?'#fff':rgb(INK);
+ rr(g,-s*.07,-hh*.36+(now-(MS.spin||-1e9)<140?-MS.wheel*2:0),s*.14,hh*.2,s*.07);g.fill();
+ g.restore();
+ /* the pointer, with a short tail */
+ const p=msAt(act);
+ MS.tr.push([p[0],p[1],now,act]);while(MS.tr.length&&(now-MS.tr[0][2]>170||MS.tr[0][3]!==act))MS.tr.shift();
+ g.save();g.globalAlpha=a*.35;g.strokeStyle=rgb(INK);g.lineWidth=MS.b?5:2.5;g.lineCap=g.lineJoin='round';
+ if(MS.tr.length>1&&!reduce){g.beginPath();MS.tr.forEach((q,n)=>n?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.stroke();}
+ g.globalAlpha=a;g.translate(p[0],p[1]);const z=MS.b?.86:1;g.scale(z,z);
+ g.beginPath();g.moveTo(0,0);g.lineTo(0,16);g.lineTo(4,12.4);g.lineTo(6.8,18);g.lineTo(9.4,16.8);g.lineTo(6.7,11.4);g.lineTo(11.6,11.2);g.closePath();
+ g.fillStyle='#fff';g.strokeStyle=rgb(INK);g.lineWidth=1.8;g.fill();g.stroke();g.restore();
 }
 
 /* ---------- 입력 ---------- */
 const keyEl=$('#key'),capEl=$('#cap'),leg=$('#leg'),comboEl=$('#combo'),comboN=$('#comboN');
 let auto=true,lastUser=-1e9,aq=[],dq=[],dNext=0,upT=0;
 function user(){
- if(auto){D.forEach(d=>{d.keys=[];d.src=[];d.trig=null;show(d);});L.length=0;aq=[];combo=0;}
+ if(auto){D.forEach(d=>{clear(d);show(d);});L.length=0;aq=[];combo=0;}
  auto=false;lastUser=performance.now();
 }
 function press(html,small,hold){
@@ -665,27 +782,49 @@ function hit(now,i){
   arp(true,392*Math.pow(2,MILE.indexOf(combo)/6));
  }
 }
+let held=false;                          /* a key held down repeats itself */
 function type(ch,kind,hold,big,i,src){
  const now=performance.now();
  if(i==null)i=act;
- stamps.push(now);hit(now,i);
  kind=kind||'ch';
+ /* the speed counts presses of letters, spaces and Enter: not a key held down, not a shortcut, not erasing */
+ if(!held){if(kind!=='chip')stamps.push(now);hit(now,i);}
  if(kind==='enter')press(svg('<path d="'+KEYICON.enter+'"/>'),false,hold);
  else if(ch===' ')press(svg('<path d="'+KEYICON.space+'"/>'),false,hold);
  else if(kind==='chip')press(esc(ch),true,hold);
  else press(mask?'':esc(ch),false,hold);
+ if(kind==='ch'){cutSel(i);D[i].open=true;}
  keySound(kind==='enter'||ch===' '||big,false,i);
  ripple(kx,ky,D[i].c,big?520:380,22,big?2.2:3);
  fly(ch,i,{kind:kind,big:big,src:src});
+ if(STYLES[style]==='shoot'&&!reduce){const b=P(i),x=b[0]-kx,y=b[1]-ky,m=Math.hypot(x,y)||1;keyEl.animate([{translate:-x/m*13+'px '+-y/m*13+'px'},{translate:'0 0'}],{duration:150,easing:'ease-out'});}
 }
+/* Backspace takes the last letter of a syllable that is still being put together, else the whole character */
 function back(hold,i){
  if(i==null)i=act;
- stamps.push(performance.now());
  press(svg('<path d="'+KEYICON.back+'"/>'),false,hold);
  keySound(false,true,i);
- for(let n=L.length-1;n>=0;n--){const l=L[n];if(l.i===i&&l.kind==='ch'&&!l.back){chips(l.x||kx,l.y||ky,i,5,.6);L.splice(n,1);return;}}
- const d=D[i];
- if(d.keys.length){const ch=d.keys.pop();d.src.pop();d.trig=null;show(d);fly(ch,i,{back:true});}
+ if(cutSel(i))return;
+ const d=D[i],air=()=>L.filter(l=>l.i===i&&!l.back&&(l.kind==='ch'||l.kind==='enter'));
+ if(air().some(l=>l.kind==='enter'))flush(i);
+ let ks=d.keys.slice(0,posOf(d)).concat(air().map(l=>l.ch));
+ if(!ks.length)return;
+ const whole=Array.from(compose(ks)),want=whole.slice(0,-1).join('');
+ let m=ks.length-1;while(m>0&&compose(ks.slice(0,m))!==want)m--;       /* the last character begins here */
+ if(!m&&want)m=ks.length-1;
+ let n=d.open?1:ks.length-m;
+ if(n<ks.length-m&&compose(ks.slice(0,-1))!==want+compose(ks.slice(m,-1))){  /* 가나 without its ㅏ is 가ㄴ, not 간 */
+  flush(i);const p=posOf(d),c=Array.from(want);d.keys.splice(p-ks.length,m,...c);d.src.splice(p-ks.length,m,...c.map(()=>null));
+ }
+ d.open=n<ks.length-m;d.trig=null;
+ for(let first=true;n>0;n--,first=false){
+  const k=L.findLastIndex(l=>l.i===i&&l.kind==='ch'&&!l.back);
+  if(k>=0){chips(L[k].x||kx,L[k].y||ky,i,5,.6);L.splice(k,1);continue;}
+  const p=posOf(d);if(!p)break;
+  d.keys.splice(p-1,1);d.src.splice(p-1,1);
+  if(first)fly(whole[whole.length-1],i,{back:true});
+ }
+ show(d);
 }
 function sw(i){
  if(i===act)return;
@@ -714,6 +853,11 @@ addEventListener('keydown',e=>{
   if(e.code.indexOf('Key')===0&&!e.repeat){user();type((e.metaKey?'⌘ ':e.ctrlKey?'Ctrl ':'Alt ')+e.code[3],'chip');}
   return;
  }
+ if((['Home','End','Delete'].includes(e.key)||(e.shiftKey&&/^Arrow(Left|Right)$/.test(e.key)))){
+  e.preventDefault();user();
+  if(e.key==='Delete'){press('Del',true);keySound(false,true,act);erase(act,'right');}else move(act,{Home:'start',End:'end',ArrowLeft:'left',ArrowRight:'right'}[e.key],e.shiftKey);
+  return;
+ }
  const dir={ArrowUp:0,ArrowRight:2,ArrowDown:4,ArrowLeft:6}[e.key];
  if(dir!=null){e.preventDefault();user();if(!e.repeat)toward(dir);return;}
  let ch=null,kind='ch',big=false;
@@ -728,7 +872,7 @@ addEventListener('keydown',e=>{
  else if(e.key.length===1)ch=e.key;
  else if(e.code.indexOf('Digit')===0)ch=e.code[5];
  if(ch==null)return;
- e.preventDefault();user();dq=[];type(ch,kind,true,big);
+ e.preventDefault();user();dq=[];held=e.repeat;type(ch,kind,true,big);held=false;
 });
 addEventListener('keyup',()=>keyEl.classList.remove('down'));
 addEventListener('blur',()=>keyEl.classList.remove('down'));
@@ -754,10 +898,12 @@ function demo(){
 const SAY=['안녕하세요','ㅋㅋㅋ 좋아요','축하해요','hello world','고양이 야옹'];
 let aNext=700,aS=0;
 function autoStep(now){
- if(!aq.length){aq=decompose(SAY[aS%SAY.length]).map(c=>({c:c})).concat([{wait:1},{enter:1},{sw:1}]);aS++;}
+ if(!aq.length){aq=decompose(SAY[aS%SAY.length]).map(c=>({c:c})).concat([{wait:1},{enter:1}],Array.from({length:26},(_,n)=>({mx:Math.cos(n/4)*42,my:Math.sin(n/4)*26})),[{click:1},{sw:1}]);aS++;}
  const s=aq.shift();
  if(s.wait)aNext=now+1500;
  else if(s.enter){type('','enter');aNext=now+1100;}
+ else if(s.mx!=null){msMove(s.mx,s.my);aNext=now+16;}
+ else if(s.click){msClick(1,act);aNext=now+900;}
  else if(s.sw){sw((act+1)%D.length);aNext=now+900;}
  else{type(s.c);aNext=now+120+Math.random()*170;}
 }
@@ -771,6 +917,7 @@ function drawCap(g,x,y,s,l,alpha,rot){
  let wm=1,label=null,icon=null;
  if(l.big)s*=1.24;
  if(l.kind==='enter'){wm=1.5;icon='enter';}
+ else if(l.kind==='mouse'){icon=l.ch;s*=.82;}
  else if(l.kind==='puck'){wm=1.25;}
  else if(l.kind==='chip'){label=l.ch;g.font='700 '+Math.round(s*.34)+'px '+FB;wm=Math.max(1.5,(g.measureText(label).width+s*.6)/s);}
  else if(l.ch===' '){wm=2.3;}
@@ -783,7 +930,7 @@ function drawCap(g,x,y,s,l,alpha,rot){
  g.fillStyle=g.strokeStyle=rgb(INK);g.textAlign='center';g.textBaseline='middle';
  if(icon){g.save();g.scale(s/34,s/34);g.translate(-12,-13);g.lineWidth=2.6;g.lineCap='round';g.lineJoin='round';g.stroke(PATH[icon]);g.restore();}
  else if(label){g.font='700 '+Math.round(s*.34)+'px '+FB;g.fillText(label,0,-s*.02);}
- else if(l.kind==='ch'&&l.ch!==' '&&!mask){g.font='400 '+Math.round(s*.6)+'px '+FD;g.fillText(l.ch,0,-s*.03);}
+ else if((l.kind==='ch'||l.kind==='show')&&l.ch!==' '&&!mask){g.font='400 '+Math.round(s*.6)+'px '+FD;g.fillText(l.ch,0,-s*.03);}
  g.restore();
 }
 function size(){
@@ -860,19 +1007,33 @@ function frame(now){
  for(let n=0;n<L.length;n++){
   const l=L[n],t=Math.max(0,(now-l.t0)/l.dur);
   const e=l.sty==='slide'?1-Math.pow(1-t,3):t,u=1-e;
-  const gx=u*u*l.p0[0]+2*u*e*l.cx+e*e*l.p1[0],gy=u*u*l.p0[1]+2*u*e*l.cy+e*e*l.p1[1];
-  const lift=l.sty==='toss'?4*Math.min(84,l.len*.34)*t*(1-t):l.sty==='slide'?Math.sin(Math.PI*e)*12:0;
+  let gx=u*u*l.p0[0]+2*u*e*l.cx+e*e*l.p1[0];const gy=u*u*l.p0[1]+2*u*e*l.cy+e*e*l.p1[1];
+  let lift=0,sx=1,sy=1,rot=l.tilt*Math.sin(Math.PI*t);
+  if(l.sty==='toss'){lift=4*l.up*t*(1-t);gx+=4*l.side*t*(1-t);rot=l.kind==='mouse'?l.tilt*Math.sin(TAU*t):l.spin*t;}
+  else if(l.sty==='hop'){               /* three hops, each lower; flat where it touches the desk */
+   const h=t<.44?[0,.44,1]:t<.76?[.44,.32,.62]:[.76,.24,.34],v=(t-h[0])/h[1],n=t<.44?0:t<.76?1:2;
+   lift=4*v*(1-v)*Math.min(H*.2,capS*2.1)*h[2];
+   const q=Math.max(0,1-Math.min(v,1-v)/.14);if(n||v>.5){sx=1+.34*q;sy=1-.34*q;}
+   rot=0;if(n>l.hops){l.hops=n;chips(gx,gy+capS*.4,l.i,3,.45);}
+  }else if(l.sty==='shoot')rot=0;
+  else lift=Math.sin(Math.PI*e)*12;
   const inn=Math.min(1,t/.12),out=l.back?Math.max(0,1-Math.max(0,t-.7)/.3):Math.max(0,1-Math.max(0,e-.86)/.14);
-  const sc=(l.back?.8:1)*(.6+.4*inn)*(1+lift/330)*(.62+.38*out),al=l.back?.85*out:.25+.75*out;
+  const sc=(l.back?.8:1)*(.6+.4*inn)*(1+Math.min(.45,lift/420))*(.62+.38*out),al=l.back?.85*out:.25+.75*out;
   const s=capS*sc,py=gy-lift;
   l.x=gx;l.y=py;
-  xb.fillStyle='rgba(0,0,0,'+(dark?.38:.16)*out+')';xb.beginPath();xb.ellipse(gx,gy+capS*.52,capS*.5*(1-lift/400),capS*.17*(1-lift/400),0,0,TAU);xb.fill();
-  if(l.sty==='shoot'||hot>.5){
+  xb.fillStyle='rgba(0,0,0,'+(dark?.38:.16)*out+')';xb.beginPath();const sh=Math.max(.35,1-lift/400);xb.ellipse(gx,gy+capS*.52,capS*.5*sh*sx,capS*.17*sh,0,0,TAU);xb.fill();
+  if(l.sty==='shoot'){                  /* a streak of light from the key */
+   const a=Math.max(0,t-.75),bx=l.p0[0]+(l.p1[0]-l.p0[0])*a,by=l.p0[1]+(l.p1[1]-l.p0[1])*a,g=xf.createLinearGradient(bx,by,gx,py);
+   g.addColorStop(0,rgb(D[l.i].c,0));g.addColorStop(1,rgb(D[l.i].c,.9));
+   xf.strokeStyle=g;xf.lineCap='round';xf.lineWidth=capS*.5;xf.beginPath();xf.moveTo(bx,by);xf.lineTo(gx,py);xf.stroke();
+  }else if(hot>.5){
    l.gh.push([gx,py]);if(l.gh.length>4)l.gh.shift();
    for(let k=0;k<l.gh.length-1;k++)drawCap(xf,l.gh[k][0],l.gh[k][1],s*.96,l,.1+.1*k,0);
   }
-  drawCap(xf,gx,py,s,l,al,l.sty==='toss'?l.spin*t:l.tilt*Math.sin(Math.PI*t));
+  if(sx===1)drawCap(xf,gx,py,s,l,al,rot);
+  else{xf.save();xf.translate(gx,py+(1-sy)*s*.5);xf.scale(sx,sy);drawCap(xf,0,0,s,l,al,0);xf.restore();}
  }
+ drawMouse(now,dt);
  drawParts(dt,dark);
  drawCat(now);
 }
@@ -888,16 +1049,38 @@ function paint(){
  bMask.innerHTML=svg(mask?UI.eyeOff:UI.eye)+'<span>'+(mask?'글자 숨김':'글자 보임')+'</span>';bMask.title=bMask.ariaLabel=mask?'글자 보이기':'글자 숨기기';bMask.setAttribute('aria-pressed',mask);
  bFull.innerHTML=svg(UI.full);
 }
+/* when the sound has started: the first time that takes a moment */
+const soon=f=>{if(!AC)return;if(AC.state==='running')f();else AC.resume().then(f).catch(()=>{});};
 const test=()=>{const a=auto;auto=false;keySound(false,false,act);auto=a;};
-bSnd.addEventListener('click',()=>{if(mute&&snd){test();return;}snd=!snd;paint();place();keep();if(snd){unlock();test();}});
-bPack.addEventListener('click',()=>{pack=(pack+1)%PACKS.length;if(!snd)snd=true;paint();place();keep();unlock();test();});
+/* The browser lets sound begin with a tap, and that tap may be the one on this very button: it says "tap to turn on", so
+ * it must not turn it off. What counts is what the button said when the finger came down. */
+let saidTap=false;
+bSnd.addEventListener('pointerdown',()=>{saidTap=mute;},true);
+bSnd.addEventListener('click',()=>{const on=snd&&(saidTap||mute);saidTap=false;if(!on)snd=!snd;paint();place();keep();if(snd){unlock();soon(test);}});
+bPack.addEventListener('click',()=>{pack=(pack+1)%PACKS.length;if(!snd)snd=true;paint();place();keep();unlock();soon(test);});
 bFx.addEventListener('click',demo);
-bStyle.addEventListener('click',()=>{style=(style+1)%STYLES.length;paint();keep();});
+/* shown at once: three keys fly the new way, and nothing is written */
+bStyle.addEventListener('click',()=>{style=(style+1)%STYLES.length;paint();keep();const n=style;Array.from('이렇게').forEach((c,k)=>setTimeout(()=>{if(style===n)fly(c,act,{kind:'show'});},k*170));});
 bSkin.addEventListener('click',()=>{setSkin((skin+1)%SKINS.length);paint();keep();});
 bMask.addEventListener('click',()=>{mask=!mask;paint();place();D.forEach(show);keep();});
 if(document.fullscreenEnabled)bFull.addEventListener('click',()=>{try{if(document.fullscreenElement)document.exitFullscreen();else root.requestFullscreen();}catch(err){}});
+else if(WV&&NET)bFull.addEventListener('click',()=>card('<h2>전체 화면은 브라우저에서 돼요</h2><p>다음 화면에서 이 글자를 누르세요</p><div class="next">브라우저에서 계속</div><p>보드를 꽂아 둔 동안 이 폰의 인터넷은 멈춰요</p><button class="big" data-a="br">브라우저로 열기</button><button class="low" data-a="x">닫기</button>'));
 else bFull.hidden=true;
 if(matchMedia('(display-mode:fullscreen)').matches)bFull.hidden=true;      /* opened from its icon: fills the screen already */
+if(NET){const h=$('#bHome');h.hidden=false;h.innerHTML=svg(UI.home);h.addEventListener('click',()=>{location.href='/?home';});}
+/* The sign-in window refuses an address it does not know and offers to go on in the browser. The board then opens this
+ * page there. */
+async function toBrowser(){
+ try{await fetch('/api/cmd',{method:'POST',headers:{'X-KMB':'1'},body:'a=flownext'});}catch(e){}
+ location.href='kmbridge:flow';
+}
+/* Android's sign-in window lays "pull down to reload" over the page and only looks at how far the page itself is
+ * scrolled: at its very top every pull reloads, also inside a list of ours that is scrolled down. So never the very top. */
+if(WV){
+ root.classList.add('wv');
+ const off=()=>{if(scrollY<2)scrollTo(0,3);};
+ ['load','resize','touchend','touchcancel','scrollend'].forEach(e=>addEventListener(e,off,{passive:true}));setInterval(off,300);
+}
 document.querySelectorAll('#ctl button,#lang').forEach(b=>b.addEventListener('pointerup',()=>setTimeout(()=>b.blur(),0)));
 $('#lang').addEventListener('click',()=>{unlock();if(LV){LV.turn();return;}user();setHan(!han);});
 addEventListener('resize',size);
@@ -907,15 +1090,13 @@ const goEl=$('#go'),cardEl=$('#card'),SETK='flow.set',KEYK='flow.keys';
 const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}};
 const wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
 /* kept on this device: how the screen looks, and this page's own key for the board. Never what was typed. */
-const S0=rd(SETK,{}),dirs=S0.dirs||{};
+const S0=rd(SETK,{});
 if(S0.snd===false)snd=false;
 pack=Math.max(0,PACKS.findIndex(p=>p.id===S0.pack));
-style=S0.style%STYLES.length||0;
+style=Math.max(0,STYLES.indexOf(S0.fly));
 skin=S0.skin>=0&&S0.skin<SKINS.length?S0.skin:matchMedia('(prefers-color-scheme:dark)').matches?1:0;
 mask=!!S0.mask;
-function keep(){wr(SETK,{snd:snd,pack:PACKS[pack].id,style:style,skin:skin,mask:mask,dirs:dirs,home:S0.home});}
-/* a place chosen here counts until the place on the board changes */
-function keepDirs(){D.forEach(d=>{if(d.slot!=null&&d.dir!==d.home)dirs[d.slot]=[d.dir,d.d];else delete dirs[d.slot];});keep();}
+function keep(){wr(SETK,{snd:snd,pack:PACKS[pack].id,fly:STYLES[style],skin:skin,mask:mask,home:S0.home});}
 
 const UP='1234567890',SHU='!@#$%^&*()',SIGN={45:'-_',46:'=+',47:'[{',48:']}',49:'\\|',50:'\\|',51:';:',52:'\'"',53:'`~',54:',<',55:'.>',56:'/?',100:'\\|',84:'//',85:'**',86:'--',87:'++',99:'..'};
 const NAMED={41:'Esc',43:'Tab',44:'Space',40:'Enter',42:'⌫',57:'Caps',70:'PrtSc',71:'ScrLk',72:'Pause',73:'Ins',74:'Home',75:'PgUp',76:'Del',77:'End',78:'PgDn',79:'→',80:'←',81:'↓',82:'↑',83:'Num',101:'Menu',145:'한자'};
@@ -944,8 +1125,8 @@ function guess(ks,ko,done){
 /* the last n letters of a device, read again in the other language */
 function reread(i,n,ko){
  const d=D[i];
- for(let k=0;k<L.length;){const l=L[k];if(l.i===i&&l.kind==='ch'&&!l.back){d.keys.push(l.ch);d.src.push(l.src||null);d.num++;L.splice(k,1);}else k++;}
- for(let k=d.keys.length-1;k>=0&&n>0;k--,n--){const s=d.src[k];if(!s)break;d.keys[k]=charOf(s.u,s.sh,s.caps,ko);}
+ flush(i);d.sel=null;
+ for(let k=posOf(d)-1;k>=0&&n>0;k--,n--){const s=d.src[k];if(!s)break;d.keys[k]=charOf(s.u,s.sh,s.caps,ko);}
  d.trig=null;show(d);bump(d.el,true);react(d,i);
 }
 function lang(d,ko){d.han=ko;if(d===D[act]){setHan(ko);if(!reduce)$('#lang').animate([{scale:'1.35'},{scale:'1'}],{duration:220});}}
@@ -954,7 +1135,7 @@ function lang(d,ko){d.han=ko;if(d===D[act]){setHan(ko);if(!reduce)$('#lang').ani
 function wordCheck(i,done){
  const d=D[i];
  if(d.sure||(d.firm&&!done))return;
- const all=d.src.concat(L.filter(l=>l.i===i&&l.kind==='ch'&&!l.back).map(l=>l.src||null)),end=all.length;
+ const all=d.src.slice(0,posOf(d)).concat(L.filter(l=>l.i===i&&l.kind==='ch'&&!l.back).map(l=>l.src||null)),end=all.length;
  if(done===2)all.pop();
  const at=e=>{while(e>0&&all[e-1]&&all[e-1].u>=4&&all[e-1].u<=29)e--;return e;};
  let k=at(all.length);
@@ -975,9 +1156,19 @@ function onKey(r){
  const d=D[i],u=r.key,sh=!!(r.mods&2),ctl=!!(r.mods&1),alt=!!(r.mods&4),gui=!!(r.mods&8),caps=!!(r.mods&16),mac=d.os===2||d.os===4;
  if(r.lang){d.sure=true;if(d.han!==(r.lang===1))lang(d,r.lang===1);}
  if(u===40||u===88){wordCheck(i,1);type('','enter',false,false,i);return null;}
+ /* moving in the text, selecting and erasing. (What a mouse selects the board cannot know.) */
+ const jump=mac?alt:ctl,line=mac&&gui,where=u===74?'start':u===77?'end':u===80?line?'start':jump?'wleft':'left':u===79?line?'end':jump?'wright':'right':null;
+ if(where&&(mac?!ctl:!alt&&!gui)){
+  const f=()=>{type((sh?'⇧ ':'')+(line?'⌘ ':jump?(mac?'⌥ ':'Ctrl '):'')+NAMED[u],'chip',false,false,i);move(i,where,sh,mac);};f();return f;
+ }
+ if(u===4&&(mac?gui&&!ctl:ctl&&!gui)&&!alt&&!sh)selAll(i);
+ if((u===27||u===25)&&(mac?gui&&!ctl:ctl&&!gui)&&!alt)cutSel(i);        /* cut; pasted over: what comes instead is not known */
+ if(u===76||(u===42&&(jump||line))){
+  const to=u===42?line?'start':'wleft':jump?'wright':'right',f=()=>{press(u===42?svg('<path d="'+KEYICON.back+'"/>'):'Del',u!==42);keySound(false,true,i);erase(i,to,mac);};f();return f;
+ }
  if(u===42){const f=()=>back(false,i);f();return f;}
  if(r.hidden){const f=()=>type('•','ch',false,false,i);f();return f;}
- if(u===0x90||(u===0xE6&&!mac)||(u===57&&mac)||(u===44&&((ctl&&mac)||(sh&&d.os===3)))){lang(d,!d.han);return null;}
+ if(u===0x90||(u===0xE6&&!mac)||(u===57&&mac)||(u===44&&((ctl&&mac)||(sh&&d.os===3)))){d.open=false;lang(d,!d.han);return null;}
  const c=charOf(u,sh,caps,d.han);
  if(ctl||alt||gui){
   const k=u>=4&&u<=29?String.fromCharCode(61+u):c&&c!==' '?charOf(u,false,false,false):NAMED[u]||(u>=58&&u<=69?'F'+(u-57):null);
@@ -1003,10 +1194,11 @@ function setDevs(list){
  stamp=null;old.forEach(d=>d.el.remove());
  if(!list.length)list=[{slot:99,name:'연결된 기기 없음',os:0,on:0,d:255}];
  const free=new Set([0,1,2,3,4,5,6,7]);
- list.forEach(d=>{const o=dirs[d.slot],w=o&&o[1]===d.d?o[0]:d.d;d.dir=null;if(free.has(w)){d.dir=w;free.delete(w);}});
- list.forEach(d=>{if(d.dir==null){d.dir=[6,2,0,1,7,3,5,4].find(n=>free.has(n));free.delete(d.dir);}d.home=dirs[d.slot]&&dirs[d.slot][1]===d.d?-1:d.dir;d.n=d.name;d.ic=osIcon(d.os);});
+ /* the same places as in "마우스 던져서 전환"; one that has none there yet gets the place it would be given */
+ list.forEach(d=>{d.dir=null;if(free.has(d.d)){d.dir=d.d;free.delete(d.d);}});
+ list.forEach(d=>{if(d.dir==null){d.dir=[6,2,0,4,7,1,5,3].find(n=>free.has(n));free.delete(d.dir);}d.n=d.name;d.ic=osIcon(d.os);});
  D=list;D.forEach(dock);
- D.forEach(d=>{const o=old.find(q=>q.slot!=null&&q.slot===d.slot);if(o){d.keys=o.keys;d.src=o.src;d.num=o.num;d.han=o.han;d.sure=o.sure;d.firm=o.firm;}d.el.classList.toggle('away',!d.on);});
+ D.forEach(d=>{const o=old.find(q=>q.slot!=null&&q.slot===d.slot);if(o){d.keys=o.keys;d.src=o.src;d.rt=o.rt;d.sel=o.sel;d.open=o.open;d.num=o.num;d.han=o.han;d.sure=o.sure;d.firm=o.firm;}d.el.classList.toggle('away',!d.on);});
  act=Math.max(0,D.findIndex(d=>d.slot===was));
  lx=null;setSkin(skin);setHan(D[act].han);place();
 }
@@ -1027,6 +1219,7 @@ cardEl.addEventListener('click',e=>{
  const a=e.target.dataset&&e.target.dataset.a;
  if(a==='x'){if(LV&&LV.code){LV.code='';LV.skip=true;}shut();paintGo();}
  else if(a==='q')cardEl.classList.toggle('tips');
+ else if(a==='br')toBrowser();
  else if(a==='home'){shut();const p=homeAsk;homeAsk=null;if(p)p.prompt();}
 });
 const WHY={
@@ -1047,9 +1240,10 @@ function drawCode(l,n){
 
 const PLUG='<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/>';
 let busy=false;
+if(NET){demoOn=false;auto=false;}
 function paintGo(){
  goEl.hidden=!!(LV&&LV.open);
- goEl.innerHTML=busy?'연결 중…':LV?svg(UI.eye)+'글자 보기':svg(PLUG)+'보드 연결';
+ goEl.innerHTML=NET&&!LV?svg(PLUG)+'보드 기다리는 중':busy?'연결 중…':LV?svg(UI.eye)+'글자 보기':svg(PLUG)+'보드 연결';
  place();
 }
 goEl.addEventListener('click',async()=>{
@@ -1079,6 +1273,7 @@ async function connect(pick){
  busy=false;paintGo();
 }
 async function letIn(l){
+ if((await l.link.line('fw k open').catch(()=>({}))).ok){l.open=true;return true;}   /* at the end of the cable */
  for(const k of rd(KEYK,[])){const r=await l.link.line('fw k '+k);if(r.ok){l.open=true;return true;}}
  l.open=false;return false;
 }
@@ -1086,14 +1281,23 @@ async function newCode(l){const r=await l.link.line('fw k new');if(r.ok){l.code=
 async function begin(link){
  const l={link:link,from:0,open:false,code:'',skip:false,devs:[],scan:0,hold:null,
   go:slot=>{if(slot<8)link.line('fw s '+slot).catch(()=>{});},
-  turn:()=>{const d=D[act];d.sure=true;lang(d,!d.han);let n=0;for(let k=d.src.length-1;k>=0&&d.src[k];k--)n++;reread(act,n+L.length,d.han);}};
+  /* moved here: moved on the board too, for pushing the mouse there is one desk */
+  place:async()=>{
+   const v=Array(8).fill('.'),to={};
+   D.forEach(d=>{if(d.slot<8&&d.dir!==d.d){v[d.slot]=d.dir;to[d.slot]=d.dir;}});
+   if(v.every(c=>c==='.'))return;
+   l.mv=(l.mv||0)+1;
+   const r=await link.line('fw d '+v.join('')).catch(()=>({}));
+   if(r.ok)[D,l.devs].forEach(q=>q.forEach(d=>{if(to[d.slot]!=null)d.d=to[d.slot];}));
+  },
+  turn:()=>{const d=D[act];d.sure=true;lang(d,!d.han);let n=0;for(let k=posOf(d)-1;k>=0&&d.src[k];k--)n++;reread(act,n+L.length,d.han);}};
  for(let s=0;s<8;s++){const d=await askDev(l,s);if(d&&d.used)l.devs.push(d);}
  const h=KMLink.parse(await link.feed(0,mask));
  user();demoOn=false;dq=[];heatTo=0;stamps.length=0;
  setDevs(l.devs.map(d=>Object.assign({},d)));
  LV=l;
  if(h){l.from=h.next;act=Math.max(0,D.findIndex(d=>d.slot===h.active));setAct();setHan(D[act].han);}
- if(!await letIn(l))await newCode(l);
+ if(!await letIn(l))await newCode(l);else setTimeout(offerHome,1200);
  awake();loop(l);
 }
 async function take(l,h){
@@ -1103,16 +1307,26 @@ async function take(l,h){
    const r=await l.link.line('fw k get').catch(()=>({}));
    if(r.key)wr(KEYK,[r.key].concat(rd(KEYK,[])).slice(0,4));
    l.code='';l.open=true;drawDone();
-  }else if(!h.wait)await newCode(l);
+  }else if(!h.wait){
+   if(performance.now()-l.codeAt>80000)await newCode(l);
+   else{l.code='';l.skip=true;shut();paintGo();}   /* another screen shows digits now: they do not take turns */
+  }
   else drawCode(l,h.digits);
  }else if(l.open&&!h.open){if(!await letIn(l))await newCode(l);paintGo();}
+ if(h.mouse){
+  const m=h.mouse,o=l.ms||m,by=(a,b)=>((a-b+32768)&65535)-32768,dx=by(m.x,o.x),dy=by(m.y,o.y),w=((m.w-o.w+128)&255)-128;
+  l.ms=m;MS.b=m.b;if(m.b)MS.at=performance.now();
+  if(dx||dy){lastUser=performance.now();msMove(dx,dy);}
+  if(w){lastUser=performance.now();msWheel(w);}
+ }else{l.ms=null;MS.b=0;}
  for(const r of h.list){
   if(r.what===2){const i=D.findIndex(d=>d.slot===r.slot);if(i>=0)sw(i);l.hold=null;}
   else if(r.what===3){const i=D.findIndex(d=>d.slot===r.slot);if(i>=0){D[i].sure=true;lang(D[i],r.lang===1);reread(i,r.key,r.lang===1);}}
+  else if(r.what===5){const i=D.findIndex(d=>d.slot===r.slot);lastUser=performance.now();if(i>=0){msClick(r.key,i);if(r.key===1&&D[i].sel!=null){D[i].sel=null;show(D[i]);}}}
   else if(r.what===1){lastUser=performance.now();const f=onKey(r);l.hold=f?{f:f,at:performance.now()+500}:null;}
  }
  if(!h.down)l.hold=null;
- else if(l.hold)for(const now=performance.now();l.hold.at<now;l.hold.at+=33)l.hold.f();
+ else if(l.hold){held=true;for(const now=performance.now();l.hold.at<now;l.hold.at+=33)l.hold.f();held=false;}
  if(!h.list.length&&(!D[act]||h.active!==D[act].slot)){const i=D.findIndex(d=>d.slot===h.active);if(i>=0)sw(i);}
 }
 function drawDone(){
@@ -1120,8 +1334,10 @@ function drawDone(){
  arp();setTimeout(()=>{shut();paintGo();setTimeout(offerHome,1200);},380);
 }
 async function rescan(l){               /* one device a second: names, places and what is switched on change rarely */
- const s=l.scan;l.scan=(s+1)%8;
- const d=await askDev(l,s),rest=l.devs.filter(q=>q.slot!==s);
+ const s=l.scan,mv=l.mv;l.scan=(s+1)%8;
+ const d=await askDev(l,s);
+ if(l.mv!==mv)return;                  /* moved meanwhile: this answer may be from before */
+ const rest=l.devs.filter(q=>q.slot!==s);
  if(d&&d.used)rest.push(d);
  rest.sort((a,b)=>a.slot-b.slot);
  const changed=!same(rest,l.devs);l.devs=rest;
@@ -1142,10 +1358,16 @@ async function loop(l){
    await KMLink.sleep(now-lastUser<20000?12:40);   /* the board answers from memory: this costs it next to nothing */
   }catch(e){if(++bad>12)break;await KMLink.sleep(120);}
  }
- if(LV===l){LV=null;l.link.close();l.code='';shut();D.forEach(d=>{d.keys=[];d.src=[];show(d);});L.length=0;paintGo();paint();}
+ if(LV===l){LV=null;l.link.close();l.code='';shut();D.forEach(d=>{clear(d);show(d);});L.length=0;paintGo();paint();}
 }
-function checkMute(){const m=!!LV&&snd&&!(AC&&AC.state==='running');if(m!==mute){mute=m;bSnd.classList.toggle('tap',m);paint();place();}}
-addEventListener('pointerdown',()=>{if(LV){unlock();setTimeout(checkMute,60);}},true);
+/* Its label is longer while it waits for a tap. The row must not close up under the finger that is on it: the tap would
+ * land beside the button. So not before the finger is up and the tap has been dealt with. */
+let finger=0;
+addEventListener('pointerdown',()=>{finger=1e12;},true);
+['pointerup','pointercancel'].forEach(e=>addEventListener(e,()=>{finger=performance.now()+90;setTimeout(checkMute,110);},true));
+function checkMute(){if(performance.now()<finger)return;const m=!!LV&&snd&&!(AC&&AC.state==='running');if(m!==mute){mute=m;bSnd.classList.toggle('tap',m);paint();place();}}
+/* a finger counts as a tap only when it is lifted, a mouse button when it goes down */
+['pointerdown','pointerup','touchend','click'].forEach(e=>addEventListener(e,()=>{if(LV){unlock();setTimeout(checkMute,60);}},true));
 /* kept on the phone: from the second time on it opens without internet, from an icon of its own */
 let homeAsk=null,saved=false;
 if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
@@ -1161,9 +1383,24 @@ function offerHome(){                   /* once a visit, and no more than three 
  offered=true;S0.home=n+1;keep();
  card('<div class="home"><i>가</i></div><h2>홈 화면에 두면 인터넷 없이 열려요</h2><button class="big" data-a="home">홈 화면에 추가</button><button class="low" data-a="x">나중에</button>');
 }
-/* a desk screen stays on */
+/* A desk screen stays on. A page from the board has no wake lock (browsers give it to https only), but a screen also
+ * stays on while a video fills it: this one shows nothing. */
+let still=null;
+function stay(){
+ if(still||!HTMLCanvasElement.prototype.captureStream)return;
+ const c=document.createElement('canvas'),g=c.getContext('2d'),v=still=document.createElement('video');
+ c.width=c.height=16;
+ const draw=()=>{g.fillStyle='rgb(0,0,'+(Date.now()&31)+')';g.fillRect(0,0,16,16);};
+ draw();setInterval(draw,1000);
+ v.muted=true;v.playsInline=true;v.setAttribute('aria-hidden','true');v.srcObject=c.captureStream();
+ v.style.cssText='position:fixed;inset:0;width:100%;height:100%;object-fit:fill;opacity:.004;pointer-events:none;z-index:-1';
+ document.body.appendChild(v);
+ const go=()=>v.play().catch(()=>{});
+ go();document.addEventListener('visibilitychange',()=>{if(!document.hidden)go();});
+}
+/* */
 let lockS=null;
-async function awake(){try{if(LV&&!document.hidden&&navigator.wakeLock)lockS=await navigator.wakeLock.request('screen');}catch(e){}}
+async function awake(){if(LV&&!navigator.wakeLock)stay();try{if(LV&&!document.hidden&&navigator.wakeLock)lockS=await navigator.wakeLock.request('screen');}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)awake();});
 KMLink.watch('disconnect',e=>{if(LV&&(!e.device||e.device===LV.link.dev))LV.link.dead=true;});
 KMLink.watch('connect',()=>setTimeout(()=>connect(false),400));
@@ -1175,7 +1412,7 @@ paintGo();
 connect(false);
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{D.forEach(show);place();});
 /* 확인용 */
-window.__flow={compose:compose,live:()=>LV,charOf:charOf,guess:guess,decompose:decompose,D:()=>D,fx:(n,w)=>{fxAt[n]=0;fx(n,act,w||n);},skin:n=>{setSkin(n);paint();},state:()=>({act:act,han:han,style:style,auto:auto,snd:snd,skin:skin,pack:PACKS[pack].id,combo:combo,letters:L.length,parts:PT.length,audio:AC?AC.state:null,samples:Object.keys(SMP).map(k=>k+':'+SMP[k].length).join(' ')})};
+window.__flow={go:sw,text:i=>{const d=D[i],p=posOf(d);return {l:compose(d.keys.slice(0,p)),r:compose(d.keys.slice(p)),sel:d.sel==null?'':d.keys.slice(Math.min(p,d.sel),Math.max(p,d.sel)).join(''),air:L.length,box:d.t.textContent+'|'+d.t2.textContent,mark:(d.el.querySelector('mark')||{}).textContent||''};},at:XY,type:type,compose:compose,live:()=>LV,charOf:charOf,guess:guess,decompose:decompose,D:()=>D,fx:(n,w)=>{fxAt[n]=0;fx(n,act,w||n);},skin:n=>{setSkin(n);paint();},state:()=>({act:act,han:han,style:STYLES[style],rate:stamps.length*15,auto:auto,snd:snd,skin:skin,pack:PACKS[pack].id,combo:combo,mute:mute,mouse:{x:MS.x,y:MS.y,b:MS.b,seen:MS.at>0,roll:MS.roll,home:msHome()},letters:L.length,parts:PT.length,audio:AC?AC.state:null,samples:Object.keys(SMP).map(k=>k+':'+SMP[k].length).join(' ')})};
 })();
 </script>
 </body>
