@@ -1,23 +1,23 @@
 {
-  "version": "1.4.22",
-  "file": "km-bridge-update-1.4.22.bin",
-  "size": 1850272,
-  "sha256": "8e058686279a1a6fa52b04bf81f4303edb4e9ea6fbfa9f0fc90a3d2612edd226",
-  "notes": "더 쉬워진 화면, 책상 고양이, 화면 끝으로 밀어 전환",
+  "version": "1.4.23",
+  "file": "km-bridge-update-1.4.23.bin",
+  "size": 1850400,
+  "sha256": "e5902b180be9242db3b964ac61055dd454fa9fedbca9e46c32deaf1c1cb327c9",
+  "notes": "전환한 뒤 한쪽 기기에서만 마우스가 끊기던 문제 개선",
   "full": {
-    "file": "km-bridge-1.4.22.bin",
-    "size": 2177952,
-    "sha256": "a0df8d496982d6e8d1e34b1a176a6304fd86a67459e320c7f164d752f568f546"
+    "file": "km-bridge-1.4.23.bin",
+    "size": 2178080,
+    "sha256": "d3eea1af4860f89f515e05fd3f3481a0f835f0d48a9ceeb084a011da4972e1b7"
   },
   "boards": {
     "zero": {
-      "file": "km-bridge-zero-update-1.4.22.bin",
-      "size": 1846560,
-      "sha256": "8af4c92b533ab83e429c0f7d70bce14aadc72eb138e0d74aa96c7a8139a6520e",
+      "file": "km-bridge-zero-update-1.4.23.bin",
+      "size": 1846688,
+      "sha256": "5a7ee72acbe8306a09e1d8a291df18c74cc1dae799773aa590152b41f1bf95de",
       "full": {
-        "file": "km-bridge-zero-1.4.22.bin",
-        "size": 2174240,
-        "sha256": "b6fe12426ae158fccd439acc9feb68d0ccef9f8c07b38ceeb7323245be4df1f7"
+        "file": "km-bridge-zero-1.4.23.bin",
+        "size": 2174368,
+        "sha256": "c9875508262244990567ac2bcbaad54bff86c9509faf9f54e93fee06d718c832"
       }
     }
   }
