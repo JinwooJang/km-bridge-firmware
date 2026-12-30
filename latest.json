@@ -1,23 +1,23 @@
 {
-  "version": "1.4.23",
-  "file": "km-bridge-update-1.4.23.bin",
-  "size": 1850400,
-  "sha256": "e5902b180be9242db3b964ac61055dd454fa9fedbca9e46c32deaf1c1cb327c9",
-  "notes": "전환한 뒤 한쪽 기기에서만 마우스가 끊기던 문제 개선",
+  "version": "1.4.24",
+  "file": "km-bridge-update-1.4.24.bin",
+  "size": 1850992,
+  "sha256": "158d9deec24ef2be1aa3fdae3005a43eb76ed4c91b13bf3b662d2203cc874dfe",
+  "notes": "마우스가 40Hz대에 머물며 끊기던 문제를 고쳤고, 휴대폰이 돌아왔을 때 윈도우 PC가 시계 화면에서 멈추지 않게 했습니다.",
   "full": {
-    "file": "km-bridge-1.4.23.bin",
-    "size": 2178080,
-    "sha256": "d3eea1af4860f89f515e05fd3f3481a0f835f0d48a9ceeb084a011da4972e1b7"
+    "file": "km-bridge-1.4.24.bin",
+    "size": 2178672,
+    "sha256": "f494a910787fab9d204f3ebbc85c200934fef85add4f9fda4ce7d7e0ed54edd7"
   },
   "boards": {
     "zero": {
-      "file": "km-bridge-zero-update-1.4.23.bin",
-      "size": 1846688,
-      "sha256": "5a7ee72acbe8306a09e1d8a291df18c74cc1dae799773aa590152b41f1bf95de",
+      "file": "km-bridge-zero-update-1.4.24.bin",
+      "size": 1847280,
+      "sha256": "8b12697968f76f003eef8d3418af5f737931bbd58712c36c656c492a97139310",
       "full": {
-        "file": "km-bridge-zero-1.4.23.bin",
-        "size": 2174368,
-        "sha256": "c9875508262244990567ac2bcbaad54bff86c9509faf9f54e93fee06d718c832"
+        "file": "km-bridge-zero-1.4.24.bin",
+        "size": 2174960,
+        "sha256": "1bf2ccff8148cf00d51b5fea18b04e98ce507062ea85c63c32306e7cd1dd6679"
       }
     }
   }
