@@ -1067,7 +1067,7 @@ if(document.fullscreenEnabled)bFull.addEventListener('click',()=>{try{if(documen
 else if(WV&&NET)bFull.addEventListener('click',()=>card('<h2>전체 화면은 브라우저에서 돼요</h2><p>다음 화면에서 이 글자를 누르세요</p><div class="next">브라우저에서 계속</div><p>보드를 꽂아 둔 동안 이 폰의 인터넷은 멈춰요</p><button class="big" data-a="br">브라우저로 열기</button><button class="low" data-a="x">닫기</button>'));
 else bFull.hidden=true;
 if(matchMedia('(display-mode:fullscreen)').matches)bFull.hidden=true;      /* opened from its icon: fills the screen already */
-if(NET){const h=$('#bHome');h.hidden=false;h.innerHTML=svg(UI.home);h.addEventListener('click',()=>{location.href='/?home';});}
+if(NET){const h=$('#bHome');h.hidden=false;h.innerHTML=svg(UI.home);h.addEventListener('click',()=>{if(document.referrer.startsWith(location.origin+'/'))history.back();else location.href='/?home#fun';});}
 /* The sign-in window refuses an address it does not know and offers to go on in the browser. The board then opens this
  * page there. */
 async function toBrowser(){
