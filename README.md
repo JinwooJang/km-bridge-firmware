@@ -14,6 +14,12 @@ ESP32-S3 보드 하나로 블루투스·USB 키보드와 마우스를 PC·폰 �
 | `km-bridge-zero-update-x.x.x.bin`, `km-bridge-zero.bin` | **ESP32-S3-Zero**용 업데이트 파일과 처음 설치 파일 |
 | `SHA256SUMS.txt` | 파일이 온전한지 확인용 |
 
+## 인터넷 웹페이지로 쓰기 (1.5.0부터)
+
+갤럭시 폰이나 컴퓨터의 Chrome에서 **[jinwoojang.github.io/km-bridge-firmware](https://jinwoojang.github.io/km-bridge-firmware/)** 를 열면 설정, 업데이트, 재미있는 기능이 다 있습니다. 처음 한 번만 화면의 숫자 네 개를 보드에 연결된 키보드로 치거나 보드의 버튼을 한 번 누릅니다. 보드가 여는 설정 화면(`http://192.168.7.1`)과 재미있는 기능은 인터넷 없이 그대로 됩니다.
+
+기능을 직접 만들어 올리는 방법은 같은 페이지의 [내가 만들어 올리기](https://jinwoojang.github.io/km-bridge-firmware/make/)에 있습니다.
+
 ## 업데이트하기
 
 새 버전은 저절로 받습니다. 보드는 Wi-Fi에 접속하지 않고, 인터넷은 PC나 폰의 것을 씁니다. 30초쯤 걸리며 연결해 둔 PC·폰·키보드·마우스와 설정은 그대로 남습니다.
@@ -24,7 +30,7 @@ ESP32-S3 보드 하나로 블루투스·USB 키보드와 마우스를 PC·폰 �
 
 **갤럭시 폰** (보드에 1.3.22 이상)
 1. 보드의 **USB 단자**를 폰에 USB-C 선으로 연결합니다.
-2. **Chrome**으로 **[jinwoojang.github.io/km-bridge-firmware](https://jinwoojang.github.io/km-bridge-firmware/)** 를 엽니다.
+2. **Chrome**으로 **[jinwoojang.github.io/km-bridge-firmware](https://jinwoojang.github.io/km-bridge-firmware/)** 를 열고 **업데이트**를 누릅니다.
 3. **보드 연결** → 목록에서 **KM Bridge** → **업데이트**. 끝났다고 나올 때까지 선을 뽑지 않습니다.
 
 **파일로 올리기** (인터넷이 없는 곳, 또는 보드가 1.3.19~1.3.21일 때)
@@ -32,7 +38,7 @@ ESP32-S3 보드 하나로 블루투스·USB 키보드와 마우스를 PC·폰 �
 2. 컴퓨터에서 `http://192.168.7.1` → ⚙ → **펌웨어 업데이트** → 받아 둔 파일을 고릅니다.
 
 - iPhone·iPad의 브라우저에는 USB로 보내는 기능이 없습니다. 컴퓨터나 갤럭시 폰에서 올리세요.
-- KM Bridge 펌웨어가 아닌 파일, 다른 보드용 파일, 잘리거나 깨진 파일은 보드가 받지 않습니다.
+- KM Bridge 펌웨어가 아닌 파일, 다른 보드용 파일, 잘리거나 깨진 파일은 보드가 받지 않습니다. 1.5.0부터는 서명된 공식 파일만 받습니다.
 - 새 버전이 켜지지 않으면 보드가 이전 버전으로 저절로 돌아갑니다.
 
 ## 처음 설치하기 (PC, 한 번만)
