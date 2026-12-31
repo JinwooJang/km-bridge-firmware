@@ -47,8 +47,8 @@ footer{margin:26px 4px 0;color:var(--faint);font-size:13px;text-align:center}
   const $ = id => document.getElementById(id), card = (href, art, name, say) => { const a = document.createElement('a'), b = document.createElement('b'), s = document.createElement('small'); a.className = 'f'; a.href = href; b.textContent = name; s.textContent = say; a.append(art, b, s); return a; };
   (window.FUNS || []).forEach(f => { const v = document.createElement('div'); v.innerHTML = '<svg class="art" viewBox="0 0 320 160" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' + f.art + '</svg>'; $('funs').append(card(f.path + '/', v.firstChild, f.name, f.say)); });
   fetch('apps/list.json', {cache: 'no-cache'}).then(r => r.json()).then(l => {
-    $('more').hidden = !l.length;
-    l.forEach(x => { let art; if (x.art) { art = document.createElement('img'); art.alt = ''; art.loading = 'lazy'; art.src = 'apps/' + x.id + '/' + x.art; } else art = document.createElement('div'); art.classList.add('art'); $('apps').append(card('play/?a=' + x.id, art, x.name, x.say)); });
+    $('more').hidden = !l.some(x => !x.top);
+    l.sort((a, b) => (a.top || 99) - (b.top || 99)).forEach(x => { let art; if (x.art) { art = document.createElement('img'); art.alt = ''; art.loading = 'lazy'; art.src = 'apps/' + x.id + '/' + x.art; } else art = document.createElement('div'); art.classList.add('art'); $(x.top ? 'funs' : 'apps').append(card('play/?a=' + x.id, art, x.name, x.say)); });
     if (location.hash) { const e = $(location.hash.slice(1)); if (e) e.scrollIntoView(); }
   }).catch(() => {});
   const ua = navigator.userAgent, apple = /iPhone|iPad/.test(ua) || /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;

@@ -1,0 +1,16 @@
+{
+  "name": "오리 연못",
+  "say": "치면 아기 오리가 먹으러 와요",
+  "by": "KM Bridge",
+  "wants": [
+    "taps",
+    "mouse"
+  ],
+  "files": [
+    "duck.bin",
+    "duck.webp",
+    "duckling.bin",
+    "duckling.webp"
+  ],
+  "art": "art.webp"
+}

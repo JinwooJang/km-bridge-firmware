@@ -1,0 +1,23 @@
+{
+  "name": "말랑 모찌 병",
+  "say": "칠 때마다 모찌가 떨어져 합쳐져요",
+  "by": "KM Bridge",
+  "wants": [
+    "taps",
+    "mouse"
+  ],
+  "files": [
+    "m0.webp",
+    "m1.webp",
+    "m2.webp",
+    "m3.webp",
+    "m4.webp",
+    "m5.webp",
+    "m6.webp",
+    "m7.webp",
+    "m8.webp",
+    "m9.webp",
+    "m10.webp"
+  ],
+  "art": "art.webp"
+}

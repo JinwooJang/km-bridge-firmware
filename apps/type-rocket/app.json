@@ -1,0 +1,28 @@
+{
+  "name": "타자 로켓",
+  "say": "빨리 칠수록 로켓이 멀리 날아가요",
+  "by": "KM Bridge",
+  "wants": [
+    "taps"
+  ],
+  "files": [
+    "alien.webp",
+    "comet.webp",
+    "earth.webp",
+    "o0.webp",
+    "o1.webp",
+    "o10.webp",
+    "o11.webp",
+    "o12.webp",
+    "o2.webp",
+    "o3.webp",
+    "o4.webp",
+    "o5.webp",
+    "o6.webp",
+    "o7.webp",
+    "o8.webp",
+    "o9.webp",
+    "rocket.webp"
+  ],
+  "art": "art.webp"
+}

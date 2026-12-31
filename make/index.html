@@ -57,6 +57,7 @@ KM.on('tap', k =&gt; {
 <tr><td><code>switch</code></td><td><code>KM.switchTo(slot)</code></td></tr>
 <tr><td><code>draw</code></td><td><code>KM.draw([[[-1,-1],[1,1]], …], 크기)</code> 선 여러 개, 점은 -1에서 1<br>그릴 때마다 사람에게 물어보고, 마우스를 건드리면 멈춰요</td></tr>
 </table></div>
+<p><code>KM.share(canvas.toDataURL())</code>는 그림을 사람에게 보여 주고, 보내거나 저장할지는 사람이 골라요. 사람이 페이지의 버튼을 누른 바로 뒤에만 돼요.</p>
 <p><code>KM.save({…})</code>로 저장하고 다음에 <code>KM.saved</code>로 읽어요(64KB까지). <code>KM.saved</code>와 <code>KM.devices</code>는 <code>KM.ready.then(…)</code> 뒤에 채워져요.</p>
 
 <h2>안 되는 것</h2>

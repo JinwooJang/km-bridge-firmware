@@ -39,7 +39,9 @@
       file(n) { return files[n] ? urls[n] = urls[n] || URL.createObjectURL(new Blob([files[n].data], {type: files[n].type})) : ''; },
       switchTo: slot => call('switch', slot),
       draw: (lines, size) => call('draw', {lines, size}),
-      stopDrawing: () => call('stop')
+      stopDrawing: () => call('stop'),
+      /* a picture to show off: canvas.toDataURL(). The person sees it first and sends or keeps it themselves */
+      share: (picture, name) => call('share', {picture, name})
     };
     addEventListener('message', e => {
       const m = e.data;

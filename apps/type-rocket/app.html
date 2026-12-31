@@ -1,0 +1,182 @@
+<title>타자 로켓</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#bfe6ff;font:700 15px/1.3 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#ctl{position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 14px;pointer-events:none}
+#ctl button{pointer-events:auto;font:inherit;color:#4d5868;border:0;cursor:pointer;display:flex;align-items:center;gap:7px;height:48px;padding:0 15px;border-radius:16px;background:#fff;box-shadow:0 4px 0 rgba(40,60,110,.3);transition:transform .08s,box-shadow .08s}
+#ctl button:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(40,60,110,.3)}
+#ctl button.hot{background:#ffd65a;box-shadow:0 4px 0 #d9a92a;color:#4a3a10}
+#ctl svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<canvas id="c"></canvas>
+<div id="ctl">
+ <button id="snd" class="hot"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6l-5 4zM16 9a4 4 0 010 6M18.500 6.500a8 8 0 010 11"/></svg><span>소리 켜기</span></button>
+ <button id="shr"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg><span>자랑하기</span></button>
+</div>
+<script>
+/* A small rocket that flies on typing: every key is thrust, faster typing is more of it. It leaves the pad each day and passes
+ * a kite, a balloon, a plane, the space station, the moon ... How far did today's typing go?
+ * Asks only for "a key was struck" (never which one). */
+'use strict';
+const cv = document.getElementById('c'), g = cv.getContext('2d'), R = (a, b) => a + Math.random() * (b - a), now = () => performance.now() / 1000, TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, ease = k => k * k * (3 - 2 * k);
+/* the way up: how far along (one key at an easy pace is 1), its name, how high that is in metres, its picture, how big it is drawn */
+const WAY = [[0, '발사대', 0], [40, '연', 100, 'o0', .5], [120, '갈매기', 400, 'o1', .5], [300, '열기구', 1e3, 'o2', .8], [700, '비행기', 1e4, 'o3', .85], [1300, '우주', 1e5, 'o4', .5], [2100, '우주정거장', 4e5, 'o5', .9],
+  [3200, '인공위성', 3.6e7, 'o6', .75], [5000, '달', 3.844e8, 'o7', 1.5], [8000, '화성', 5.5e10, 'o8', 1.6], [12000, '해', 1.5e11, 'o9', 2.1], [17000, '목성', 6.3e11, 'o10', 2], [23000, '토성', 1.3e12, 'o11', 1.9], [30000, '외계인 마을', 4e13, 'o12', 1.1]];
+const NAMES = ['rocket', 'earth', 'comet', 'alien'].concat(WAY.filter(w => w[3]).map(w => w[3])), img = {};
+let W = 0, H = 0, D = 1, S = 1;
+let st = {keys: 0, today: 0, day: '', p: 0, best: 0, sound: false}, dirty = false, typed = false, last = now(), t0 = now();
+let seen = 0, rate = 0, thrust = 0, boost = 0, quake = 0, scroll = 0, banner = null, puffs = [], bits = [], lines = [], extras = [], reached = 0;
+const stars = []; for (let i = 0; i < 90; i++) stars.push([Math.random(), Math.random(), R(.5, 1.6), R(.3, 1)]);
+const clouds = []; for (let i = 0; i < 9; i++) clouds.push([Math.random(), Math.random(), R(.6, 1.3), R(.5, 1)]);
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+
+/* how high, from how far along */
+function metres(p) {
+  let i = 0; while (i < WAY.length - 1 && WAY[i + 1][0] <= p) i++;
+  if (i >= WAY.length - 1) return WAY[i][2] * Math.pow(10, (p - WAY[i][0]) / 12000);
+  const a = WAY[i], b = WAY[i + 1], k = (p - a[0]) / (b[0] - a[0]); return i === 0 ? b[2] * k : a[2] * Math.pow(b[2] / a[2], k);
+}
+function say(m) {
+  if (m < 1000) return Math.round(m) + ' m'; const km = m / 1000;
+  if (km < 100) return km.toFixed(1) + ' km'; if (km < 1e4) return Math.round(km).toLocaleString('ko-KR') + ' km';
+  if (km < 1e8) return Math.round(km / 1e4).toLocaleString('ko-KR') + '만 km'; if (km < 1e12) return (km / 1e8).toFixed(km < 1e9 ? 1 : 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '억 km'; return (km / 1e12).toFixed(1) + '조 km';
+}
+const nextOf = p => { for (let i = 1; i < WAY.length; i++) if (WAY[i][0] > p) return i; return 0; };
+
+/* ---- sound: made here ---- */
+let ac = null, out = null, voices = 0, hiss = null, eng = null;
+function audio() {
+  if (!ac) { ac = new AudioContext(); out = ac.createDynamicsCompressor(); const m = ac.createGain(); m.gain.value = 1.1; out.connect(m); m.connect(ac.destination); ac.onstatechange = sndBtn;
+    hiss = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = hiss.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { b = b * .97 + (Math.random() * 2 - 1) * .2; d[i] = b * 3 + (Math.random() * 2 - 1) * .25; }
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain(); s.buffer = hiss; s.loop = true; f.type = 'lowpass'; f.frequency.value = 200; a.gain.value = 0; s.connect(f); f.connect(a); a.connect(out); s.start(); eng = {f, a}; }
+  if (ac.state === 'suspended') ac.resume();
+}
+const loud = () => st.sound && ac && ac.state === 'running';
+function tone(f0, f1, dur, vol, type, at) {
+  if (!loud() || voices > 24) return; const t = ac.currentTime + (at || 0), o = ac.createOscillator(), a = ac.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + .008); a.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.connect(a); a.connect(out); o.start(t); o.stop(t + dur + .02); voices++; o.onended = () => { voices--; };
+}
+const hz = n => 523.25 * Math.pow(2, n / 12);
+const sKey = () => { tone(R(330, 400), 150, .07, .26, 'triangle'); tone(R(900, 1100), 500, .03, .05, 'sine'); };   // high enough for a phone's small speaker
+const sFan = n => { [0, 4, 7, 12, 16, 19, 24].slice(0, n).forEach((s, i) => { tone(hz(s), hz(s), .7, .12, 'triangle', i * .08); tone(hz(s + 12), hz(s + 12), .5, .04, 'sine', i * .08); }); };
+const sBoost = () => { tone(120, 900, .5, .2, 'sawtooth'); tone(90, 40, .5, .3, 'sine'); };
+const sPass = () => { tone(1400, 500, .3, .06, 'sine'); };
+
+/* ---- drawing ---- */
+function size() { D = Math.min(2.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * D); cv.height = Math.round(H * D); S = Math.min(W / 390, H / (W > H * 1.25 ? 440 : 700), 1.9); }
+addEventListener('resize', size);
+function pic(c, n, x, y, box, rot, alpha) { const im = img[n]; if (!im) return; const k = box / Math.max(im.width, im.height); c.save(); c.translate(x, y); if (rot) c.rotate(rot); if (alpha !== undefined) c.globalAlpha = alpha; c.drawImage(im, -im.width * k / 2, -im.height * k / 2, im.width * k, im.height * k); c.restore(); }
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function sparkle(c, x, y, r, a) { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); for (let i = 0; i < 8; i++) { const q = i % 2 ? r * .36 : r, t = i * Math.PI / 4; c.lineTo(Math.cos(t) * q, Math.sin(t) * q); } c.closePath(); c.fill(); c.restore(); }
+const mixC = (a, b, k) => 'rgb(' + a.map((v, i) => Math.round(lerp(v, b[i], k))).join(',') + ')';
+/* the sky by how far along: day blue, high blue, the edge of space, space */
+const SKY = [[0, [142, 214, 255], [226, 246, 255]], [500, [92, 176, 250], [190, 228, 255]], [1000, [44, 80, 170], [120, 170, 240]], [1500, [20, 22, 66], [52, 50, 120]], [1e9, [20, 22, 66], [52, 50, 120]]];
+function sky(c, w, h, p) {
+  let i = 0; while (SKY[i + 1][0] <= p) i++; const a = SKY[i], b = SKY[i + 1], k = clamp((p - a[0]) / (b[0] - a[0]), 0, 1), gr = c.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, mixC(a[1], b[1], k)); gr.addColorStop(1, mixC(a[2], b[2], k)); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+}
+function cloud(c, x, y, s, a) { c.globalAlpha = a; c.fillStyle = '#fff'; c.beginPath(); [[-30, 6, 20], [-8, -8, 26], [20, -2, 22], [40, 8, 16], [6, 10, 24]].forEach(q => { c.moveTo(x + (q[0] + q[2]) * s, y + q[1] * s); c.arc(x + q[0] * s, y + q[1] * s, q[2] * s, 0, 7); }); c.fill(); c.globalAlpha = 1; }
+function scene(c, w, h, t, card) {
+  const p = seen, space = clamp((p - 900) / 600, 0, 1), air = 1 - clamp((p - 700) / 500, 0, 1), s = S * (card ? w / 390 / S : 1);
+  const qx = quake > 0 ? R(-1, 1) * quake * 7 * s : 0, qy = quake > 0 ? R(-1, 1) * quake * 7 * s : 0;
+  const wide = !card && w > h * 1.25, rx = wide ? w * .66 : w / 2, hx = wide ? w * .23 : w / 2;   // a wide screen: the flight on the right, the numbers on the left
+  sky(c, w, h, p); c.save(); c.translate(qx, qy);
+  /* stars far away, streaming down a little with the speed */
+  if (space > 0) for (const z of stars) { const y = ((z[1] + scroll * .00012 * z[2]) % 1) * h, x = z[0] * w, tw = .6 + .4 * Math.sin(t * 2 + z[0] * 40); c.globalAlpha = space * z[3] * tw; c.fillStyle = '#fff'; const len = Math.min(16, thrust * 5 * z[2]) * s; if (len > 3 * s) c.fillRect(x - .6 * s, y, 1.2 * s, len); else { c.beginPath(); c.arc(x, y, z[2] * s, 0, 7); c.fill(); } }
+  c.globalAlpha = 1;
+  /* home, getting smaller behind */
+  if (p > 1200) { const k = clamp((p - 1200) / 3500, 0, 1); pic(c, 'earth', rx, h + lerp(h * .28, -h * .02, Math.min(1, k * 3)) + 0, lerp(Math.min(w, h * .8) * 1.5, Math.min(w, h * .8) * .22, ease(k)), Math.sin(t * .1) * .1, k > .85 ? (1 - k) / .15 : 1); }
+  /* clouds */
+  if (air > 0) for (const z of clouds) { const y = ((z[1] + scroll * .0005 * z[3]) % 1) * (h + 160 * s) - 80 * s; cloud(c, z[0] * w + Math.sin(t * .2 + z[1] * 9) * 12 * s, y, z[2] * s * 1.1, air * (.55 + .4 * z[3])); }
+  const ry = h * .6, px = 6 * s;        // where the rocket is, and how many dots one step up is
+  /* the ground and the pad */
+  if (p < 140) {
+    const gy = ry + 96 * s + p * px; c.fillStyle = '#b6e89a'; c.beginPath(); c.ellipse(w * .2, gy + 34 * s, w * .6, 60 * s, 0, 0, 7); c.fill(); c.fillStyle = '#a6de8a'; c.beginPath(); c.ellipse(w * .85, gy + 40 * s, w * .6, 54 * s, 0, 0, 7); c.fill();
+    c.fillStyle = '#9bd682'; c.fillRect(0, gy + 30 * s, w, h); c.fillStyle = '#d9dee6'; rr(c, rx - 78 * s, gy - 4 * s, 156 * s, 22 * s, 8 * s); c.fill(); c.fillStyle = '#c3c9d4'; rr(c, rx - 60 * s, gy + 12 * s, 120 * s, 26 * s, 6 * s); c.fill();
+    c.fillStyle = '#ffd24a'; for (let i = 0; i < 6; i++) c.fillRect(rx - 70 * s + i * 26 * s, gy + 1 * s, 13 * s, 5 * s);
+    const tx = rx - 104 * s; c.fillStyle = '#ff8a8a'; rr(c, tx, gy - 150 * s, 16 * s, 150 * s, 5 * s); c.fill(); c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) c.fillRect(tx, gy - 132 * s + i * 36 * s, 16 * s, 12 * s); c.fillStyle = '#ffb0b0'; rr(c, tx + 12 * s, gy - 118 * s, 30 * s, 8 * s, 4 * s); c.fill();
+  }
+  /* what is passed on the way */
+  for (let i = 1; i < WAY.length; i++) { const m = WAY[i], dy = (p - m[0]) * px * (m[4] > 1.2 ? .45 : 1), y = ry - 60 * s + dy, box = m[4] * 150 * s; if (y < -box || y > h + box) continue; const side = i % 2 ? -1 : 1, x = rx + side * Math.min(wide ? w * .16 : w * .3, 130 * s) * (m[4] > 1.2 ? 1.05 : 1); pic(c, m[3], x + Math.sin(t * 1.2 + i) * 6 * s, y + Math.sin(t * 1.7 + i) * 5 * s, box, Math.sin(t * .9 + i) * .06); if (i === WAY.length - 1) pic(c, 'alien', x - side * 86 * s, y + 46 * s + Math.sin(t * 3) * 5 * s, 64 * s, Math.sin(t * 2) * .1); }
+  for (const e of extras) pic(c, e.n, e.x * w, e.y, e.s * s, e.r, e.a);
+  /* speed lines */
+  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineCap = 'round'; for (const l of lines) { c.globalAlpha = (1 - l.t / l.life) * .7; c.lineWidth = l.w * s; c.beginPath(); c.moveTo(l.x * w, l.y); c.lineTo(l.x * w, l.y + l.len * s); c.stroke(); } c.globalAlpha = 1;
+  /* smoke behind the rocket */
+  for (const q of puffs) { const k = q.t / q.life; c.globalAlpha = (1 - k) * q.a; c.fillStyle = q.c; c.beginPath(); c.arc(rx + q.x * s, ry + q.y * s, q.r * s * (1 + k * 1.6), 0, 7); c.fill(); } c.globalAlpha = 1;
+  /* the rocket and its flame */
+  const bob = Math.sin(t * 2.2) * 4 * s * (1 - Math.min(1, thrust)), rise = -Math.min(1, thrust) * 22 * s - boost * 26 * s, sh = thrust > .1 ? R(-1, 1) * Math.min(2.2, thrust) * 1.3 * s : 0, tilt = Math.sin(t * 1.3) * .035 * (1 - Math.min(1, thrust) * .6);
+  const X = rx + sh, Y = ry + bob + rise, RH = 150 * s, fl = (st.p > 0 || typed ? .18 : 0) + Math.min(2.4, thrust) * .55 + boost * .8;
+  c.save(); c.translate(X, Y); c.rotate(tilt);
+  if (fl > 0) { const base = RH * .43, wob = 1 + Math.sin(t * 47) * .08 + Math.sin(t * 31) * .06; [['#ff8a3d', 1, 1], ['#ffc53a', .68, .72], ['#fff6c9', .36, .42]].forEach(f => { const L = RH * (.25 + fl * .75) * f[1] * wob, wd = RH * .15 * f[2] * (1 + fl * .12); c.fillStyle = f[0]; c.beginPath(); c.moveTo(-wd, base); c.quadraticCurveTo(-wd * 1.25, base + L * .45, 0, base + L); c.quadraticCurveTo(wd * 1.25, base + L * .45, wd, base); c.closePath(); c.fill(); }); }
+  pic(c, 'rocket', 0, 0, RH, 0); c.restore();
+  for (const b of bits) { const k = b.t / b.life; c.globalAlpha = 1 - k * k; c.fillStyle = b.c; if (b.k) sparkle(c, b.x, b.y, b.r * 1.8 * s, b.a + b.t * 3); else { c.beginPath(); c.arc(b.x, b.y, b.r * s * (1 - k * .5), 0, 7); c.fill(); } } c.globalAlpha = 1;
+  c.restore();
+  /* how high, and what comes next */
+  const lightTxt = space > .5, ink = lightTxt ? '#ffffff' : '#2f4f73', top = card ? 250 * (w / 1080) : 22 * s;
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = ink; c.font = '900 ' + 44 * s + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillText(say(metres(p)), hx, top + 42 * s);
+  const n = nextOf(p);
+  if (n && !card) { const a = WAY[n - 1], b = WAY[n], k = clamp((p - a[0]) / (b[0] - a[0]), 0, 1), bw = Math.min(wide ? w * .3 : w - 120 * s, 250 * s), bx = hx - bw / 2, by = top + 64 * s;
+    c.fillStyle = lightTxt ? 'rgba(255,255,255,.22)' : 'rgba(47,79,115,.16)'; rr(c, bx, by, bw, 10 * s, 5 * s); c.fill(); c.fillStyle = '#ffc53a'; rr(c, bx, by, Math.max(10 * s, bw * k), 10 * s, 5 * s); c.fill();
+    pic(c, 'rocket', bx + bw * k, by + 4 * s, 26 * s, Math.PI / 2); pic(c, b[3], bx + bw + 26 * s, by + 5 * s, 38 * s, 0);
+    c.fillStyle = ink; c.font = '800 ' + 15 * s + 'px system-ui,"Malgun Gothic",sans-serif'; c.globalAlpha = .85; c.fillText(b[1] + '까지', hx, by + 32 * s); c.globalAlpha = 1; }
+  if (!card) { c.font = '700 ' + 13.5 * s + 'px system-ui,"Malgun Gothic",sans-serif'; c.globalAlpha = .75; c.fillStyle = ink; c.fillText('오늘 ' + st.today.toLocaleString('ko-KR') + '번' + (st.best > st.p + 1 ? '   ·   최고 ' + say(metres(st.best)) : ''), hx, top + 64 * s + (n ? 56 * s : 6 * s)); c.globalAlpha = 1; }
+  if (!typed && !card && t - t0 > 1.2) { c.globalAlpha = .6 + .35 * Math.sin(t * 3); c.fillStyle = ink; c.font = '800 ' + 18 * s + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillText('키보드를 쳐 보세요', hx, wide ? top + 190 * s : h * .33); c.globalAlpha = 1; }
+  if (banner && !card) { const u = t - banner.t, k = u < .3 ? ease(u / .3) : u > 2.2 ? 1 - ease(clamp((u - 2.2) / .4, 0, 1)) : 1, m = WAY[banner.i], bw = Math.min(wide ? w * .42 : w - 40, 300 * s), bh = 78 * s, y = wide ? Math.max(h * .5, top + 160 * s + bh / 2) : h * .3, bl = hx - bw / 2;
+    c.globalAlpha = clamp(k, 0, 1); c.fillStyle = 'rgba(255,255,255,.95)'; rr(c, bl, y - bh / 2 - (1 - k) * 20, bw, bh, 22 * s); c.fill(); pic(c, m[3], bl + 48 * s, y - (1 - k) * 20, 62 * s, Math.sin(t * 4) * .1);
+    c.fillStyle = '#2f4f73'; c.textAlign = 'left'; c.font = '900 ' + 24 * s + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillText(m[1], bl + 92 * s, y - 2 * s - (1 - k) * 20); c.font = '700 ' + 15 * s + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillStyle = '#6d87a6'; c.fillText(say(m[2]), bl + 92 * s, y + 22 * s - (1 - k) * 20); c.globalAlpha = 1; c.textAlign = 'center'; if (u > 2.6) banner = null; }
+}
+const SWEET = ['#ff9fbf', '#ffd65a', '#9fd8ff', '#b9f0c9', '#d9c2ff', '#ffffff'];
+function star(x, y, n, v) { for (let i = 0; i < n; i++) { const a = R(0, TAU), s = R(.3, 1) * v; bits.push({x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * .3, t: 0, life: R(.7, 1.3), c: SWEET[i % 6], r: R(3, 6), k: i % 3 ? 0 : 1, a: R(0, 6)}); } }
+
+/* ---- what happens ---- */
+function input(enter) {
+  if (st.day !== today()) { st.day = today(); st.today = 0; st.p = 0; seen = 0; reached = 0; }
+  const first = st.p === 0; st.keys++; st.today++; typed = true; dirty = true;
+  rate += 1; st.p += 1 + Math.min(2, rate / 9) + (enter ? 4 : 0); if (st.p > st.best) st.best = st.p;
+  sKey(); if (first) { quake = .8; for (let i = 0; i < 26; i++) puffs.push({x: R(-70, 70), y: 96 + R(-6, 10), vx: R(-90, 90), vy: R(-10, 30), r: R(14, 30), t: 0, life: R(.9, 1.8), a: .85, c: '#ffffff'}); sBoost(); }
+  if (enter) { boost = 1; quake = Math.max(quake, .7); sBoost(); }
+}
+function frame() {
+  requestAnimationFrame(frame);
+  const t = now(), dt = Math.min(.05, t - last); last = t;
+  rate *= Math.exp(-dt * 1.4); const want = Math.min(2.4, rate / 4.5); thrust += (want - thrust) * Math.min(1, dt * (want > thrust ? 9 : 2.2)); boost = Math.max(0, boost - dt * 1.3); quake = Math.max(0, quake - dt * 1.8);
+  const before = seen; seen += (st.p - seen) * Math.min(1, dt * 4); if (Math.abs(st.p - seen) < .02) seen = st.p; scroll += (seen - before) * 60 + (thrust * 260 + boost * 500) * dt;
+  /* a place is reached */
+  const n = nextOf(before); if (n && seen >= WAY[n][0] && reached < n) { reached = n; banner = {i: n, t}; star(W > H * 1.25 ? W * .23 : W / 2, W > H * 1.25 ? H * .5 : H * .3, n >= 8 ? 80 : 44, 380 * S); sFan(n >= 8 ? 7 : n >= 5 ? 5 : 4); dirty = true; }
+  if (eng) { const k = loud() ? Math.min(1, thrust * .5 + boost * .5 + (typed ? .03 : 0)) : 0; eng.a.gain.setTargetAtTime(k * .5, ac.currentTime, .08); eng.f.frequency.setTargetAtTime(320 + k * 1100, ac.currentTime, .1); }
+  /* smoke, lines, and things that drift by */
+  if (typed && Math.random() < dt * (10 + thrust * 40)) puffs.push({x: R(-8, 8), y: 70 + thrust * 30, vx: R(-22, 22), vy: 150 + thrust * 240, r: R(6, 11) + thrust * 3, t: 0, life: R(.4, .8), a: seen < 1300 ? .7 : .35, c: '#ffffff'});
+  if (thrust > .7 && Math.random() < dt * thrust * (seen > 1300 ? 4 : 14)) lines.push({x: Math.random(), y: -60, len: R(40, 110), w: R(1.5, 3), v: 900 + thrust * 500, t: 0, life: 1.2});
+  if (Math.random() < dt * .09 * (thrust + .15) && extras.length < 2) { const sp = seen > 1400, n = sp ? (Math.random() < .5 ? 'comet' : 'o4') : seen > 120 && seen < 700 ? 'o1' : null; if (n) extras.push({n, x: W > H * 1.25 ? (Math.random() < .5 ? R(.4, .5) : R(.84, .95)) : Math.random() < .5 ? R(.06, .26) : R(.74, .94), y: -80, s: R(36, 60), r: R(-.3, .3), a: .9, v: R(60, 140)}); }
+  for (const q of puffs) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy *= 1 - dt * 1.5; } puffs = puffs.filter(q => q.t < q.life); if (puffs.length > 160) puffs.splice(0, puffs.length - 160);
+  for (const l of lines) { l.t += dt; l.y += l.v * dt * S; } lines = lines.filter(l => l.t < l.life && l.y < H + 50);
+  for (const e of extras) e.y += (e.v + thrust * 320) * dt * S; extras = extras.filter(e => e.y < H + 100);
+  for (const b of bits) { b.t += dt; b.vy += 520 * dt; b.x += b.vx * dt; b.y += b.vy * dt; } bits = bits.filter(b => b.t < b.life);
+  g.setTransform(D, 0, 0, D, 0, 0); scene(g, W, H, t, false);
+}
+function card() {
+  const c = document.createElement('canvas'), w = 1080, h = 1620, x = c.getContext('2d'), keep = [banner, quake]; c.width = w; c.height = h; banner = null; quake = 0;
+  scene(x, w, h, now(), true); [banner, quake] = keep;
+  const light = seen > 1200, n = nextOf(seen), at = WAY[(n || WAY.length) - 1]; x.textAlign = 'center'; x.fillStyle = light ? '#fff' : '#2f4f73'; x.font = '900 80px system-ui,"Malgun Gothic",sans-serif'; x.fillText('타자 로켓', w / 2, 130);
+  x.font = '700 38px system-ui,"Malgun Gothic",sans-serif'; x.globalAlpha = .85; x.fillText(at[0] ? '오늘은 ' + at[1] + '까지 갔어요' : '오늘의 비행', w / 2, 196); x.font = '700 28px system-ui,sans-serif'; x.globalAlpha = .6; x.fillText('KM Bridge', w / 2, h - 44);
+  return c.toDataURL('image/jpeg', .9);
+}
+
+KM.on('tap', k => input(k.kind === 'enter'));
+cv.addEventListener('pointerdown', () => { if (st.sound) audio(); });
+const snd = document.getElementById('snd');
+function sndBtn() { const on = loud(); snd.className = on ? '' : 'hot'; snd.lastElementChild.textContent = on ? '소리 끄기' : '소리 켜기'; }
+snd.addEventListener('click', () => { st.sound = !loud(); if (st.sound) { audio(); setTimeout(() => { sndBtn(); sFan(3); }, 60); } dirty = true; sndBtn(); });
+document.getElementById('shr').addEventListener('click', () => { KM.share(card(), '타자 로켓').catch(() => {}); });
+setInterval(() => { if (dirty) { dirty = false; KM.save(st); } }, 4000);
+KM.ready.then(async () => {
+  const s = KM.saved; if (s && typeof s === 'object') for (const k in st) if (typeof s[k] === typeof st[k]) st[k] = s[k];
+  if (st.day !== today()) { st.day = today(); st.today = 0; st.p = 0; } st.p = Math.max(0, +st.p || 0); st.best = Math.max(st.best, st.p); seen = st.p; reached = (nextOf(seen) || WAY.length) - 1;
+  if (st.sound) audio(); sndBtn();
+  await Promise.all(NAMES.map(async n => { try { img[n] = await createImageBitmap(new Blob([KM.bytes(n + '.webp')], {type: 'image/webp'})); } catch (e) { /* drawn without it */ } }));
+});
+size(); frame();
+</script>

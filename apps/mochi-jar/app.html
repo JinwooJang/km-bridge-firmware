@@ -1,0 +1,250 @@
+<title>말랑 모찌 병</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#fdf1e7;font:700 15px/1.3 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#ctl{position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 14px;pointer-events:none}
+#ctl button{pointer-events:auto;font:inherit;color:#5b4650;border:0;cursor:pointer;display:flex;align-items:center;gap:7px;height:48px;padding:0 15px;border-radius:16px;background:#fff;box-shadow:0 4px 0 #e6c3cd;transition:transform .08s,box-shadow .08s}
+#ctl button:active{transform:translateY(3px);box-shadow:0 1px 0 #e6c3cd}
+#ctl button.hot{background:#ffd65a;box-shadow:0 4px 0 #d9a92a;color:#4a3a10}
+#ctl svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<canvas id="c"></canvas>
+<div id="ctl">
+ <button id="snd" class="hot"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6l-5 4zM16 9a4 4 0 010 6M18.500 6.500a8 8 0 010 11"/></svg><span>소리 켜기</span></button>
+ <button id="shr"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg><span>자랑하기</span></button>
+</div>
+<script>
+/* Every key drops a small mochi into the jar; two of a kind that touch become the next kind. A full jar pops and a new one begins.
+ * Asks only for "a key was struck" (never which one) and for how the mouse moves (the cloud follows it). */
+'use strict';
+const cv = document.getElementById('c'), g = cv.getContext('2d'), R = (a, b) => a + Math.random() * (b - a), now = () => performance.now() / 1000;
+const NAMES = ['콩알', '딸기', '쑥', '병아리', '토끼', '고양이', '곰', '펭귄', '판다', '유니콘', '왕'];
+/* each picture: width, height, and the circle of its body in it (centre x, centre y, radius) */
+const PIC = [[96, 91, 48, 43, 48], [108, 112, 54, 58, 54], [109, 128, 54.5, 73.5, 54.5], [134, 144, 67, 77, 67], [152, 176, 76, 100, 76], [192, 192, 96, 96, 96], [220, 224, 110, 114, 110], [250, 256, 125, 131, 125], [288, 287, 144, 143, 144], [261, 320, 130.5, 189.5, 130.5], [348, 384, 174, 210, 174]];
+const TOP = 10, RAD = PIC.map((p, i) => 13.5 * Math.pow(1.205, i)), WJ = 300, HJ = 380, RC = 44, LINE = 34, GRAV = 1500;
+const img = [], PAD = 10;
+let W = 0, H = 0, D = 1, S = 1, OX = 0, OY = 0;
+let B = [], bits = [], pend = 0, nextDrop = 0, dropX = WJ / 2, mouseAt = -9, cloudSq = 0, over = 0, shake = 0, pour = null, kingAt = 0, flash = [];
+let st = {jars: 0, kings: 0, keys: 0, best: -1, seen: [], sound: false, day: '', today: 0}, dirty = false, typed = false, last = now(), t0 = now();
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+
+/* ---- sound: made here, nothing to download ---- */
+let ac = null, out = null, voices = 0;
+function audio() {
+  if (!ac) { ac = new AudioContext(); out = ac.createDynamicsCompressor(); const m = ac.createGain(); m.gain.value = 1.1; out.connect(m); m.connect(ac.destination); }
+  if (ac.state === 'suspended') ac.resume();
+}
+const loud = () => st.sound && ac && ac.state === 'running';
+function tone(f0, f1, dur, vol, type, at) {
+  if (!loud() || voices > 28) return; const t = ac.currentTime + (at || 0), o = ac.createOscillator(), a = ac.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + .008); a.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.connect(a); a.connect(out); o.start(t); o.stop(t + dur + .02); voices++; o.onended = () => { voices--; };
+}
+let hiss = null;
+function puff(dur, vol, f, at) {
+  if (!loud() || voices > 28) return; const t = ac.currentTime + (at || 0);
+  if (!hiss) { hiss = ac.createBuffer(1, ac.sampleRate * .4, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = ac.createBufferSource(), q = ac.createBiquadFilter(), a = ac.createGain(); s.buffer = hiss; q.type = 'bandpass'; q.frequency.value = f; q.Q.value = 1.2;
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(.0008, t + dur); s.connect(q); q.connect(a); a.connect(out); s.start(t, Math.random() * .2, dur + .02); voices++; s.onended = () => { voices--; };
+}
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], hz = n => 392 * Math.pow(2, n / 12);
+const sDrop = () => tone(R(620, 760), 330, .08, .22);
+function sPop(lv) { tone(260 + lv * 22, 620 + lv * 70, .09, .3); puff(.05, .14, 2400); tone(hz(SCALE[lv]), hz(SCALE[lv]), .5, .09, 'triangle', .03); if (lv >= 5) tone(hz(SCALE[lv] + 7), hz(SCALE[lv] + 7), .6, .06, 'triangle', .09); }
+function sFan(n) { [0, 4, 7, 12, 16].slice(0, n).forEach((s, i) => { tone(hz(s), hz(s), .7, .12, 'triangle', i * .09); tone(hz(s + 12), hz(s + 12), .5, .04, 'sine', i * .09); }); }
+const sShake = () => { for (let i = 0; i < 5; i++) puff(.05, .22, R(500, 1400), i * .045); };
+const sPour = () => { tone(200, 900, .5, .12, 'sine'); for (let i = 0; i < 12; i++) tone(R(400, 900), R(700, 1500), .08, .09, 'sine', .15 + i * .07); sFan(5); };
+
+/* ---- the size of things ---- */
+function size() {
+  D = Math.min(2.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * D); cv.height = Math.round(H * D); place(W, H);
+}
+let WIDE = false;   // a wide screen: the jar on the left as tall as it can be, the ones met so far on the right
+function place(w, h) {
+  WIDE = w > h * 1.25;
+  if (WIDE) { S = Math.min((h - 20) / (HJ + 150), w * .5 / (WJ + 20)); OX = w * .36 - WJ * S / 2; OY = 10 + 128 * S; }
+  else { S = Math.min(w * .8 / (WJ + 20), h * (w > h ? .62 : .56) / (HJ + 20), (h - 102) / (HJ + 195)); OX = (w - WJ * S) / 2; OY = Math.min(h * .5 - HJ * S * .46, h - 98 - (HJ + 60) * S); }   // on a short screen: up, clear of the buttons
+}
+addEventListener('resize', size);
+
+/* ---- the mochi ---- */
+function add(lv, x, y, vy) { const r = RAD[lv], b = {lv, r, R: r, x: Math.max(r, Math.min(WJ - r, x)), y, vx: R(-14, 14), vy: vy || 0, px: 0, py: 0, a: R(-.3, .3), av: 0, amp: 0, wt: 9, born: now(), pop: 0, hit: 0}; B.push(b); return b; }
+function saw(lv) {
+  if (!st.seen[lv]) { st.seen[lv] = 1; flash[lv] = now(); if (lv >= 3) sFan(Math.min(5, lv - 1)); }
+  if (lv > st.best) st.best = lv; dirty = true;
+}
+function star(x, y, n, col, v) { for (let i = 0; i < n; i++) { const a = R(0, 6.28), s = R(.3, 1) * v; bits.push({x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * .3, t: 0, life: R(.5, 1), c: col[i % col.length], r: R(2.5, 5.5), k: i % 3 ? 0 : 1, a: R(0, 6.28)}); } if (bits.length > 500) bits.splice(0, bits.length - 500); }
+const SWEET = ['#ff9fbf', '#ffd65a', '#9fd8ff', '#b9f0c9', '#d9c2ff', '#ffffff'];
+function merge(a, b) {
+  const lv = a.lv + 1, n = add(lv, (a.x + b.x) / 2, (a.y + b.y) / 2); n.vx = (a.vx + b.vx) / 2; n.vy = (a.vy + b.vy) / 2 - 60; n.pop = now(); n.a = (a.a + b.a) / 2; n.amp = .2; n.wt = 0;
+  a.dead = b.dead = true; star(n.x, n.y, 7 + lv * 2, SWEET, 120 + lv * 22); bits.push({ring: 1, x: n.x, y: n.y, t: 0, life: .35, r: n.r}); sPop(lv); saw(lv);
+  if (lv === TOP) { kingAt = now(); star(n.x, n.y, 60, ['#ffd65a', '#fff3b0', '#ffffff'], 420); }
+}
+function walls(b) {
+  const r = b.r; let hit = 0;
+  if (b.x < r) { b.x = r; hit = 1; } else if (b.x > WJ - r) { b.x = WJ - r; hit = 1; }
+  if (b.y > HJ - r) { b.y = HJ - r; hit = 2; }
+  if (r < RC && b.y > HJ - RC) {                 // the round corners of the jar's bottom
+    const cx = b.x < RC ? RC : b.x > WJ - RC ? WJ - RC : -1;
+    if (cx >= 0) { const dx = b.x - cx, dy = b.y - (HJ - RC), d = Math.hypot(dx, dy), m = RC - r; if (d > m) { b.x = cx + dx / d * m; b.y = HJ - RC + dy / d * m; hit = 2; } }
+  }
+  return hit;
+}
+function step(dt) {
+  const free = !!pour, t = now();
+  for (const b of B) { const k = (t - b.pop) / .16; b.r = k < 1 ? b.R * (.6 + .4 * k) : b.R; b.vy += GRAV * dt; b.px = b.x; b.py = b.y; b.x += b.vx * dt; b.y += b.vy * dt; b.hit = 0; b.pvx = b.vx; b.pvy = b.vy; }
+  if (!free) for (let it = 0; it < 5; it++) {
+    for (let i = 0; i < B.length; i++) {
+      const a = B[i];
+      for (let j = i + 1; j < B.length; j++) {
+        const b = B[j], dx = b.x - a.x, rr = a.r + b.r; if (dx > rr || dx < -rr) continue;
+        const dy = b.y - a.y; if (dy > rr || dy < -rr) continue;
+        const d2 = dx * dx + dy * dy; if (d2 >= rr * rr) continue;
+        if (a.lv === b.lv && a.lv < TOP && !a.dead && !b.dead && it === 0 && t - a.born > .12 && t - b.born > .12) { merge(a, b); continue; }
+        if (a.dead || b.dead) continue;
+        const d = Math.sqrt(d2) || .01, nx = dx / d, ny = dy / d, pen = Math.min(3.2, (rr - d) * .7), ma = a.R * a.R, mb = b.R * b.R, wa = mb / (ma + mb), wb = 1 - wa;   // a little at a time: what overlaps is pushed apart, not shot apart
+        a.x -= nx * pen * wa; a.y -= ny * pen * wa; b.x += nx * pen * wb; b.y += ny * pen * wb; a.hit |= 1; b.hit |= 1;
+      }
+    }
+    for (const b of B) b.hit |= walls(b);
+  }
+  if (B.some(b => b.dead)) B = B.filter(b => !b.dead);
+  for (const b of B) {
+    b.vx = (b.x - b.px) / dt; b.vy = (b.y - b.py) / dt;
+    if (!free) { const v = Math.hypot(b.vx, b.vy); if (v > 1300) { b.vx *= 1300 / v; b.vy *= 1300 / v; } }
+    const dv = Math.hypot(b.vx - b.pvx, b.vy - b.pvy);
+    if (dv > 150 && b.wt > .12) { b.amp = Math.min(.2, dv / 2200); b.wt = 0; }
+    if (b.hit) { b.vx *= .985; if (b.hit & 2) b.av += (b.vx / b.r - b.av) * .2; }
+    if (!free) b.av += (-b.a * 14 - b.av * 3) * dt;               // it rights itself, like a roly-poly toy: the face stays to be seen
+    b.a += b.av * dt; b.wt += dt;
+  }
+}
+function drop() {
+  const big = pend > 22 ? 2 : pend > 8 ? 1 : 0, lv = Math.random() < .03 ? big + 1 : big; pend -= 1 << big;
+  add(lv, dropX + R(-7, 7), -30, 160); cloudSq = 1; sDrop(); saw(lv);
+}
+function input(n) {
+  if (st.day !== today()) { st.day = today(); st.today = 0; }
+  st.keys += n; st.today += n; pend = Math.min(400, pend + n); typed = true; dirty = true;
+}
+function doShake() { shake = now(); for (const b of B) { b.vy -= R(380, 620); b.vx += R(-160, 160); b.av += R(-4, 4); } sShake(); }
+function startPour() {
+  pour = {t: now()}; over = 0; st.jars++; dirty = true; sPour();
+  for (const b of B) { b.vy = -R(950, 1500) - (HJ - b.y) * 1.2; b.vx = R(-330, 330); b.av = R(-9, 9); }
+  star(WJ / 2, 0, 80, SWEET, 520);
+}
+
+/* ---- what is seen ---- */
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function mochi(c, b, k) {
+  const p = PIC[b.lv], s = b.R / p[4] * k, sq = b.amp * Math.cos(b.wt * 17) * Math.exp(-b.wt * 5.5), age = now() - b.pop, pp = age < .3 ? 1 + .35 * Math.sin(age / .3 * Math.PI) * (1 - age / .3) + (age < .08 ? -.4 * (1 - age / .08) : 0) : 1;
+  c.save(); c.translate(b.x, b.y); c.scale((1 + sq) * pp, (1 - sq) * pp); c.rotate(b.a);
+  if (img[b.lv]) c.drawImage(img[b.lv], -(p[2] + PAD) * s, -(p[3] + PAD) * s, (p[0] + 2 * PAD) * s, (p[1] + 2 * PAD) * s); else { c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, b.r, 0, 7); c.fill(); }
+  c.restore();
+}
+function cloud(c, x, y, k) {
+  const sq = cloudSq * .22;
+  c.save(); c.translate(x, y); c.scale(k * (1 + sq), k * (1 - sq)); c.fillStyle = '#fff'; c.shadowColor = 'rgba(214,150,170,.35)'; c.shadowBlur = 14; c.shadowOffsetY = 5;
+  c.beginPath(); [[-26, 4, 17], [-8, -8, 22], [16, -4, 19], [32, 6, 14], [4, 8, 20]].forEach(q => { c.moveTo(q[0] + q[2], q[1]); c.arc(q[0], q[1], q[2], 0, 7); }); c.fill(); c.shadowColor = 'transparent';
+  c.fillStyle = '#5b4650'; c.beginPath(); c.arc(-9, 2, 2.6, 0, 7); c.arc(13, 2, 2.6, 0, 7); c.fill();
+  c.strokeStyle = '#5b4650'; c.lineWidth = 2; c.lineCap = 'round'; c.beginPath(); c.arc(2, 5, 4, .25, Math.PI - .25); c.stroke();
+  c.fillStyle = 'rgba(255,140,170,.55)'; c.beginPath(); c.ellipse(-18, 8, 5, 3, 0, 0, 7); c.ellipse(22, 8, 5, 3, 0, 0, 7); c.fill(); c.restore();
+}
+function sparkle(c, x, y, r, a) { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); for (let i = 0; i < 8; i++) { const q = i % 2 ? r * .38 : r, t = i * Math.PI / 4; c.lineTo(Math.cos(t) * q, Math.sin(t) * q); } c.closePath(); c.fill(); c.restore(); }
+function scene(c, w, h, t, card) {
+  /* the room */
+  let gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#fff4e6'); gr.addColorStop(.62, '#ffdfe8'); gr.addColorStop(1, '#ffd0de'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  c.fillStyle = 'rgba(255,255,255,.5)'; const gap = Math.max(46, w / 9);
+  for (let y = gap / 2, k = 0; y < h * .7; y += gap, k++) for (let x = (k % 2) * gap / 2 + gap / 4; x < w; x += gap) { c.beginPath(); c.arc(x, y, 3.4, 0, 7); c.fill(); }
+  const ty = OY + HJ * S + 8 * S;
+  gr = c.createLinearGradient(0, ty - 30 * S, 0, h); gr.addColorStop(0, '#f9cdbb'); gr.addColorStop(1, '#f3b7a5'); c.fillStyle = gr; c.fillRect(0, ty - 26 * S, w, h);
+  c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(0, ty - 26 * S, w, 3 * S);
+  c.fillStyle = 'rgba(170,90,80,.16)'; c.beginPath(); c.ellipse(OX + WJ * S / 2, ty + 2 * S, WJ * S * .6, 16 * S, 0, 0, 7); c.fill();
+  const sh = now() - shake < .4 ? Math.sin((now() - shake) * 60) * 6 * (1 - (now() - shake) / .4) : 0;
+  c.save(); c.translate(OX + sh * S, OY); c.scale(S, S);
+  /* the jar, behind */
+  const jar = () => { c.beginPath(); c.moveTo(-8, -18); c.lineTo(-8, HJ - RC); c.quadraticCurveTo(-8, HJ + 8, RC, HJ + 8); c.lineTo(WJ - RC, HJ + 8); c.quadraticCurveTo(WJ + 8, HJ + 8, WJ + 8, HJ - RC); c.lineTo(WJ + 8, -18); };
+  jar(); c.closePath(); gr = c.createLinearGradient(0, 0, WJ, 0); gr.addColorStop(0, 'rgba(255,255,255,.5)'); gr.addColorStop(.5, 'rgba(255,255,255,.2)'); gr.addColorStop(1, 'rgba(255,255,255,.42)'); c.fillStyle = gr; c.fill();
+  if (over > .25 && !pour) { c.strokeStyle = 'rgba(255,110,150,' + (.45 + .4 * Math.sin(t * 12)) + ')'; c.lineWidth = 3; c.setLineDash([10, 9]); c.beginPath(); c.moveTo(4, LINE); c.lineTo(WJ - 4, LINE); c.stroke(); c.setLineDash([]); }
+  const inJar = pour ? [] : B, outJar = pour ? B : [];
+  c.fillStyle = 'rgba(150,80,90,.13)'; for (const b of inJar) if (b.hit & 2) { c.beginPath(); c.ellipse(b.x, b.y + b.r * .96, b.r * .8, b.r * .16, 0, 0, 7); c.fill(); }
+  for (const b of inJar) mochi(c, b, 1);
+  /* the jar, in front: glass, light on it, the rim */
+  jar(); c.lineWidth = 7; c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineJoin = 'round'; c.stroke(); jar(); c.lineWidth = 1.6; c.strokeStyle = 'rgba(190,130,150,.35)'; c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.55)'; rr(c, 10, 36, 13, HJ * .5, 6.5); c.fill(); rr(c, 10, 36 + HJ * .5 + 12, 13, 26, 6.5); c.fill(); c.fillStyle = 'rgba(255,255,255,.3)'; rr(c, WJ - 20, 70, 8, HJ * .3, 4); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 7; c.beginPath(); c.ellipse(WJ / 2, -18, WJ / 2 + 8, 11, 0, 0, 7); c.stroke(); c.strokeStyle = 'rgba(190,130,150,.3)'; c.lineWidth = 1.4; c.beginPath(); c.ellipse(WJ / 2, -18, WJ / 2 + 11.5, 14, 0, 0, Math.PI); c.stroke();
+  if (!card) cloud(c, dropX, -86 + Math.sin(t * 2) * 4, 1.25);
+  for (const b of outJar) mochi(c, b, 1);
+  /* sparks */
+  for (const p of bits) {
+    const k = p.t / p.life;
+    if (p.ring) { c.strokeStyle = 'rgba(255,255,255,' + (1 - k) + ')'; c.lineWidth = 5 * (1 - k); c.beginPath(); c.arc(p.x, p.y, p.r * (1 + k * .9), 0, 7); c.stroke(); continue; }
+    c.globalAlpha = 1 - k * k; c.fillStyle = p.c; if (p.k) sparkle(c, p.x, p.y, p.r * 1.7, p.a + p.t * 3); else { c.beginPath(); c.arc(p.x, p.y, p.r * (1 - k * .5), 0, 7); c.fill(); }
+  }
+  c.globalAlpha = 1;
+  if (kingAt && now() - kingAt < 5.5) { const kb = B.find(b => b.lv === TOP); if (kb) { c.save(); c.translate(kb.x, kb.y); c.rotate(t * .6); c.globalAlpha = .5 * Math.min(1, (5.5 - (now() - kingAt)) / .6); c.fillStyle = '#fff3b0'; for (let i = 0; i < 12; i++) { c.rotate(Math.PI / 6); c.beginPath(); c.moveTo(0, 0); c.lineTo(-13, -kb.r * 2.1); c.lineTo(13, -kb.r * 2.1); c.fill(); } c.restore(); c.globalAlpha = 1; mochi(c, kb, 1); } }
+  c.restore();
+  /* the ones met so far, and the count */
+  const n = TOP + 1, fs = Math.max(15, 19 * S * 1.2), at = []; let cell, lx, ly;
+  if (WIDE) { const jr = OX + (WJ + 14) * S, cx = (jr + w) / 2; cell = Math.min(h * .16, (w - jr - 24) / 4.4); const gy = h * .44 - cell * 1.5; for (let i = 0; i < n; i++) { const row = i >> 2; at.push([cx + (i % 4 - (row === 2 ? 1 : 1.5)) * cell, gy + (row + .5) * cell]); } lx = cx; ly = gy + cell * 3 + fs * .95; }
+  else { cell = Math.min(34 * S * 1.25, (w - 28) / n); const bx = (w - cell * n) / 2; for (let i = 0; i < n; i++) at.push([bx + cell * (i + .5), ty + 30 * S]); lx = w / 2; ly = ty + 30 * S + cell * .5 + fs * 1.05; }
+  for (let i = 0; i < n; i++) {
+    const x = at[i][0], by = at[i][1], r = cell * .4, f = flash[i] ? Math.max(0, 1 - (now() - flash[i]) / .8) : 0;
+    c.fillStyle = st.seen[i] ? '#fff' : 'rgba(255,255,255,.4)'; c.beginPath(); c.arc(x, by, r * (1 + f * .5), 0, 7); c.fill();
+    if (st.seen[i] && img[i]) { const p = PIC[i], s = r * .82 / p[4] * (1 + f * .5); c.drawImage(img[i], x - (p[2] + PAD) * s, by - (p[3] + PAD) * s + (p[3] - p[1] / 2) * s * .5, (p[0] + 2 * PAD) * s, (p[1] + 2 * PAD) * s); }
+    else if (!st.seen[i]) { c.fillStyle = 'rgba(190,120,140,.45)'; c.beginPath(); c.arc(x, by, r * .2, 0, 7); c.fill(); }
+  }
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#7b5a66'; c.font = '800 ' + fs + 'px system-ui,"Malgun Gothic",sans-serif';
+  const line = (st.jars ? '병 ' + st.jars.toLocaleString('ko-KR') + '개 · ' : '') + (st.kings ? '왕모찌 ' + st.kings + ' · ' : '') + '오늘 ' + st.today.toLocaleString('ko-KR') + '번';
+  c.fillText(line, lx, ly);
+  if (!typed && !card && t - t0 > 1.2) { c.globalAlpha = .55 + .35 * Math.sin(t * 3); c.font = '800 ' + fs * 1.05 + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillText('키보드를 쳐 보세요', lx, WIDE ? at[0][1] - cell * .5 - fs : OY - 150 * S); c.globalAlpha = 1; }
+}
+function frame() {
+  requestAnimationFrame(frame);
+  const t = now(), dt = Math.min(.05, t - last); last = t;
+  if (t - mouseAt > 2.5) dropX += (WJ / 2 + Math.sin(t * .9) * WJ * .3 - dropX) * Math.min(1, dt * 2);
+  cloudSq = Math.max(0, cloudSq - dt * 7);
+  if (pend >= 1 && t > nextDrop && !pour && B.length < 190) { drop(); nextDrop = t + (pend > 30 ? .05 : .075); }
+  for (let i = 0; i < 2; i++) step(dt / 2);
+  if (pour) { if (t - pour.t > 2.6) { B = []; pour = null; } }
+  else {
+    let high = false; for (const b of B) if (b.y - b.r < LINE && t - b.born > 1.3 && Math.abs(b.vy) < 90 && b.hit) { high = true; break; }
+    over = high ? over + dt : Math.max(0, over - dt * 2); if (over > 1.5 || B.length >= 190) startPour();
+    if (kingAt && t - kingAt > 5.5) { const kb = B.find(b => b.lv === TOP); if (kb) { kb.dead = true; star(kb.x, kb.y, 50, ['#ffd65a', '#ffffff'], 380); st.kings++; dirty = true; sFan(5); B = B.filter(b => !b.dead); } kingAt = 0; }
+  }
+  for (const p of bits) { p.t += dt; if (!p.ring) { p.vy += 500 * dt; p.x += p.vx * dt; p.y += p.vy * dt; } }
+  bits = bits.filter(p => p.t < p.life);
+  g.setTransform(D, 0, 0, D, 0, 0); scene(g, W, H, t, false);
+}
+
+/* ---- a picture to show off ---- */
+function card() {
+  const c = document.createElement('canvas'), w = 1080, h = 1620; c.width = w; c.height = h; const x = c.getContext('2d'), keep = [S, OX, OY, WIDE];
+  place(w, h * .94); OY += h * .09; scene(x, w, h, now(), true); [S, OX, OY, WIDE] = keep;
+  x.textAlign = 'center'; x.fillStyle = '#6a4955'; x.font = '900 76px system-ui,"Malgun Gothic",sans-serif'; x.fillText('말랑 모찌 병', w / 2, 118);
+  x.font = '700 34px system-ui,"Malgun Gothic",sans-serif'; x.fillStyle = '#a07a86'; x.fillText(st.best >= 0 ? '제일 큰 모찌: ' + NAMES[st.best] + ' 모찌' : 'KM Bridge', w / 2, 180);
+  x.font = '700 28px system-ui,sans-serif'; x.fillStyle = 'rgba(120,80,90,.6)'; x.fillText('KM Bridge', w / 2, h - 44);
+  return c.toDataURL('image/jpeg', .9);
+}
+
+/* ---- keys, mouse, buttons ---- */
+KM.on('tap', k => { if (k.kind === 'enter') doShake(); input(1); });
+KM.on('mouse', m => { if (m.dx) { dropX = Math.max(24, Math.min(WJ - 24, dropX + m.dx * .22)); mouseAt = now(); } });
+KM.on('click', () => input(1));
+const snd = document.getElementById('snd');
+function sndBtn() { const on = st.sound && ac && ac.state === 'running'; snd.className = on ? '' : 'hot'; snd.lastElementChild.textContent = on ? '소리 끄기' : '소리 켜기'; }
+snd.addEventListener('click', () => { const on = st.sound && ac && ac.state === 'running'; st.sound = !on; if (st.sound) { audio(); setTimeout(() => { sndBtn(); sPop(2); }, 60); } dirty = true; sndBtn(); });
+document.getElementById('shr').addEventListener('click', () => { KM.share(card(), '말랑 모찌 병').catch(() => {}); });
+setInterval(() => { if (!dirty) return; dirty = false; KM.save(Object.assign({}, st, {jar: pour ? [] : B.map(b => [b.lv, Math.round(b.x), Math.round(b.y)])})); }, 4000);
+KM.ready.then(async () => {
+  const s = KM.saved; if (s && typeof s === 'object') { for (const k in st) if (typeof s[k] === typeof st[k] && k !== 'seen') st[k] = s[k]; if (Array.isArray(s.seen)) st.seen = s.seen.slice(0, TOP + 1); if (Array.isArray(s.jar)) s.jar.slice(0, 180).forEach(q => { if (q[0] >= 0 && q[0] <= TOP) add(q[0] | 0, +q[1] || 0, Math.min(HJ, +q[2] || 0)); }); }
+  if (st.day !== today()) { st.day = today(); st.today = 0; }
+  if (st.sound) { audio(); } sndBtn(); if (ac) ac.onstatechange = sndBtn;
+  await Promise.all(PIC.map(async (p, i) => { try {
+    const im = await createImageBitmap(new Blob([KM.bytes('m' + i + '.webp')], {type: 'image/webp'})), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = p[0] + 2 * PAD; c.height = p[1] + 2 * PAD;
+    x.shadowColor = 'rgba(120,60,80,.5)'; x.shadowBlur = PAD * .7; x.shadowOffsetY = PAD * .25; x.drawImage(im, PAD, PAD); img[i] = c;
+  } catch (e) { /* a plain ball is drawn */ } }));
+});
+addEventListener('pointerdown', () => { if (st.sound) { audio(); setTimeout(sndBtn, 80); } });
+size(); frame();
+</script>

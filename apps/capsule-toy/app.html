@@ -1,0 +1,230 @@
+<title>캡슐 뽑기</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#eaf7f1;font:700 15px/1.3 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#ctl{position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 14px;pointer-events:none}
+#ctl button{pointer-events:auto;font:inherit;color:#4f5a63;border:0;cursor:pointer;display:flex;align-items:center;gap:7px;height:48px;padding:0 15px;border-radius:16px;background:#fff;box-shadow:0 4px 0 #bfd9cf;transition:transform .08s,box-shadow .08s}
+#ctl button:active{transform:translateY(3px);box-shadow:0 1px 0 #bfd9cf}
+#ctl button.hot{background:#ffd65a;box-shadow:0 4px 0 #d9a92a;color:#4a3a10}
+#ctl svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<canvas id="c"></canvas>
+<div id="ctl">
+ <button id="snd" class="hot"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6l-5 4zM16 9a4 4 0 010 6M18.500 6.500a8 8 0 010 11"/></svg><span>소리 켜기</span></button>
+ <button id="shr"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg><span>자랑하기</span></button>
+</div>
+<script>
+/* A capsule machine: every key turns the handle a little; when the ring is full a capsule rolls out and opens.
+ * 28 small figures to collect. Asks only for "a key was struck" (never which one). */
+'use strict';
+const cv = document.getElementById('c'), g = cv.getContext('2d'), R = (a, b) => a + Math.random() * (b - a), now = () => performance.now() / 1000, TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, ease = k => k * k * (3 - 2 * k), back = k => 1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2);
+/* the figures: name, group (0 sweets, 1 animals, 2 space, 3 sea, 4 secret) */
+const FIG = [['푸딩', 0], ['도넛', 0], ['마카롱', 0], ['아이스크림', 0], ['토스트', 0], ['붕어빵', 0], ['시바', 1], ['햄스터', 1], ['수달', 1], ['고슴도치', 1], ['코알라', 1], ['레서판다', 1],
+  ['별', 2], ['달', 2], ['외계인', 2], ['유에프오', 2], ['행성', 2], ['로봇', 2], ['고래', 3], ['문어', 3], ['물범', 3], ['거북이', 3], ['해파리', 3], ['복어', 3], ['아기 용', 4], ['꼬마 유령', 4], ['황금 고양이', 4], ['무지개', 4]];
+const N = FIG.length, GROUP = [['#ff9fbf', '#ffe1ec'], ['#ffc85a', '#fff0cf'], ['#b79bff', '#ece4ff'], ['#6fc3ff', '#dcf1ff'], ['#ffd24a', '#fff6cf']];
+const img = [];
+let W = 0, H = 0, D = 1, M = {x: 0, y: 0, s: 1}, SH = {x: 0, y: 0, w: 0, h: 0, cols: 7};
+let st = {keys: 0, today: 0, day: '', got: [], prog: 0, caps: 0, sound: false}, dirty = false, typed = false, last = now(), t0 = now();
+let crank = 0, crankTo = 0, shake = 0, show = null, queue = 0, bits = [], slotPop = [], peek = null;
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const need = () => Math.min(120, 50 + st.caps * 10), have = () => st.got.filter(x => x > 0).length;
+
+/* ---- sound: made here ---- */
+let ac = null, out = null, voices = 0, hiss = null;
+function audio() { if (!ac) { ac = new AudioContext(); out = ac.createDynamicsCompressor(); const m = ac.createGain(); m.gain.value = 1.1; out.connect(m); m.connect(ac.destination); ac.onstatechange = sndBtn; } if (ac.state === 'suspended') ac.resume(); }
+const loud = () => st.sound && ac && ac.state === 'running';
+function tone(f0, f1, dur, vol, type, at) {
+  if (!loud() || voices > 28) return; const t = ac.currentTime + (at || 0), o = ac.createOscillator(), a = ac.createGain();
+  o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+  a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(vol, t + .006); a.gain.exponentialRampToValueAtTime(.0008, t + dur);
+  o.connect(a); a.connect(out); o.start(t); o.stop(t + dur + .02); voices++; o.onended = () => { voices--; };
+}
+function puff(dur, vol, f, at) {
+  if (!loud() || voices > 28) return; const t = ac.currentTime + (at || 0);
+  if (!hiss) { hiss = ac.createBuffer(1, ac.sampleRate * .4, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = ac.createBufferSource(), q = ac.createBiquadFilter(), a = ac.createGain(); s.buffer = hiss; q.type = 'bandpass'; q.frequency.value = f; q.Q.value = 1.4;
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(.0008, t + dur); s.connect(q); q.connect(a); a.connect(out); s.start(t, Math.random() * .2, dur + .02); voices++; s.onended = () => { voices--; };
+}
+const hz = n => 523.25 * Math.pow(2, n / 12);
+const sTick = () => { tone(R(1500, 1700), 700, .03, .2, 'square'); puff(.025, .26, 3000); if (Math.random() < .5) tone(R(300, 420), 200, .04, .1, 'sine', .02); };
+const sClunk = at => { tone(190, 60, .16, .5, 'sine', at); tone(380, 150, .1, .2, 'triangle', at); puff(.06, .3, 700, at); tone(900, 500, .03, .08, 'square', (at || 0) + .09); };
+const sRattle = at => { tone(R(700, 1000), 400, .03, .14, 'triangle', at); puff(.02, .12, 2000, at); };
+const sPop = () => { tone(300, 1100, .09, .3); puff(.07, .2, 2600); };
+const sFan = n => { [0, 4, 7, 12, 16, 19, 24].slice(0, n).forEach((s, i) => { tone(hz(s), hz(s), .7, .12, 'triangle', i * .08); tone(hz(s + 12), hz(s + 12), .5, .04, 'sine', i * .08); }); };
+const sDing = () => { tone(hz(19), hz(19), .5, .1, 'sine'); tone(hz(24), hz(24), .6, .07, 'sine', .06); };
+
+/* ---- where things are ---- */
+function size() {
+  D = Math.min(2.5, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * D); cv.height = Math.round(H * D); place(W, H - 70);
+}
+/* the machine is drawn in its own measure: 300 wide, 400 tall, (0,0) at the middle of its top */
+function place(w, h) {
+  if (w > h * 1.2) { const s = Math.min(w * .44 / 320, (h - 20) / 420); M = {x: w * .25, y: (h - 400 * s) / 2 + 10, s}; const sw = Math.min(w * .5 - 20, h * 1.25), cell = sw / 7; SH = {x: w * .5 + (w * .5 - sw) / 2 - 6, y: (h - cell * 4) / 2 + 14, w: sw, h: cell * 4, cols: 7}; }
+  else { const sw = Math.min(w - 20, 520), cell = sw / 7, sh = cell * 4, s = Math.min(w * .98 / 320, (h - sh - 62) / 412); M = {x: w / 2, y: 18, s}; SH = {x: (w - sw) / 2, y: h - sh - 2, w: sw, h: sh, cols: 7}; }
+}
+addEventListener('resize', size);
+const cellOf = i => { const c = SH.w / SH.cols; return [SH.x + (i % SH.cols + .5) * c, SH.y + (Math.floor(i / SH.cols) + .5) * c, c]; };
+
+/* ---- the capsules in the dome: a little heap that is stirred ---- */
+const DOME = {x: 0, y: 118, r: 104}, CR = 19, balls = [];
+function addBall(x, y, group) { balls.push({x, y, vx: R(-30, 30), vy: 0, px: 0, py: 0, a: R(0, TAU), av: 0, g: group === undefined ? Math.floor(R(0, 4)) : group, hit: 0}); }
+function stir(k) { for (const b of balls) if (Math.random() < .5 * k) { b.vy -= R(120, 330) * k; b.vx += R(-170, 170) * k; b.av += R(-7, 7); } if (k > .3) for (let i = 0; i < 2; i++) sRattle(R(0, .12)); }
+function physics(dt) {
+  for (const b of balls) { b.vy += 1300 * dt; b.px = b.x; b.py = b.y; b.x += b.vx * dt; b.y += b.vy * dt; b.hit = 0; }
+  for (let it = 0; it < 4; it++) {
+    for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+      const a = balls[i], b = balls[j], dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy; if (d2 >= 4 * CR * CR) continue;
+      const d = Math.sqrt(d2) || .01, p = Math.min(3, (2 * CR - d) * .5); a.x -= dx / d * p; a.y -= dy / d * p; b.x += dx / d * p; b.y += dy / d * p; a.hit = b.hit = 1;
+    }
+    for (const b of balls) { const dx = b.x - DOME.x, dy = b.y - DOME.y, d = Math.hypot(dx, dy), m = DOME.r - CR - 5; if (d > m) { b.x = DOME.x + dx / d * m; b.y = DOME.y + dy / d * m; b.hit = 2; } }
+  }
+  for (const b of balls) { b.vx = (b.x - b.px) / dt * .992; b.vy = (b.y - b.py) / dt; const v = Math.hypot(b.vx, b.vy); if (v > 900) { b.vx *= 900 / v; b.vy *= 900 / v; } if (b.hit) b.av += (b.vx / CR - b.av) * .15; b.av *= .985; b.a += b.av * dt; }
+}
+
+/* ---- drawing ---- */
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function capsule(c, x, y, r, a, group, open) {
+  const col = GROUP[group]; c.save(); c.translate(x, y); c.rotate(a);
+  const half = (top) => { c.save(); c.translate(0, (top ? -1 : 1) * (open || 0) * r); if (open) c.rotate((top ? -1 : 1) * open * .35); c.beginPath(); c.arc(0, 0, r, top ? Math.PI : 0, top ? TAU : Math.PI); c.closePath();
+    const gr = c.createLinearGradient(-r, -r, r, r); if (top) { gr.addColorStop(0, col[0]); gr.addColorStop(1, col[0]); } else { gr.addColorStop(0, 'rgba(255,255,255,.96)'); gr.addColorStop(1, col[1]); }
+    c.fillStyle = gr; c.fill(); c.lineWidth = Math.max(1, r * .07); c.strokeStyle = 'rgba(90,70,90,.22)'; c.stroke(); c.restore(); };
+  half(false); half(true);
+  if (!open) { c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(-r, -r * .07, r * 2, r * .14); c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(-r * .38, -r * .5, r * .26, r * .13, -.6, 0, 7); c.fill(); }
+  c.restore();
+}
+function sparkle(c, x, y, r, a) { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); for (let i = 0; i < 8; i++) { const q = i % 2 ? r * .36 : r, t = i * Math.PI / 4; c.lineTo(Math.cos(t) * q, Math.sin(t) * q); } c.closePath(); c.fill(); c.restore(); }
+function fig(c, i, x, y, box, alpha) { const im = img[i]; if (!im) return; const k = box / Math.max(im.width, im.height); if (alpha !== undefined) c.globalAlpha = alpha; c.drawImage(im, x - im.width * k / 2, y - im.height * k / 2, im.width * k, im.height * k); c.globalAlpha = 1; }
+function machine(c, t) {
+  const sh = now() - shake < .45 ? Math.sin((now() - shake) * 55) * 7 * (1 - (now() - shake) / .45) : 0;
+  c.save(); c.translate(M.x + sh * M.s, M.y); c.scale(M.s, M.s);
+  c.fillStyle = 'rgba(60,110,95,.16)'; c.beginPath(); c.ellipse(0, 396, 150, 14, 0, 0, 7); c.fill();
+  /* the dome: glass behind, capsules, glass in front */
+  let gr = c.createRadialGradient(-30, 80, 10, 0, 118, 110); gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(225,244,255,.55)'); c.fillStyle = gr; c.beginPath(); c.arc(DOME.x, DOME.y, DOME.r, 0, 7); c.fill();
+  c.save(); c.beginPath(); c.arc(DOME.x, DOME.y, DOME.r - 3, 0, 7); c.clip(); for (const b of balls) capsule(c, b.x, b.y, CR, b.a, b.g); c.restore();
+  c.lineWidth = 6; c.strokeStyle = '#fff'; c.beginPath(); c.arc(DOME.x, DOME.y, DOME.r, 0, 7); c.stroke(); c.lineWidth = 1.5; c.strokeStyle = 'rgba(120,160,190,.4)'; c.beginPath(); c.arc(DOME.x, DOME.y, DOME.r + 3, 0, 7); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.arc(DOME.x, DOME.y, DOME.r - 16, Math.PI * 1.08, Math.PI * 1.36); c.stroke(); c.beginPath(); c.arc(DOME.x, DOME.y, DOME.r - 16, Math.PI * 1.42, Math.PI * 1.46); c.stroke();
+  /* the body */
+  gr = c.createLinearGradient(-120, 0, 120, 0); gr.addColorStop(0, '#ff8fb3'); gr.addColorStop(.5, '#ffb3cd'); gr.addColorStop(1, '#ff86ad');
+  c.fillStyle = '#f0769f'; rr(c, -132, 356, 264, 38, 16); c.fill();
+  c.fillStyle = gr; rr(c, -116, 196, 232, 176, 26); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.28)'; rr(c, -104, 206, 14, 150, 7); c.fill();
+  /* the lid and the collar */
+  c.fillStyle = '#ff8fb3'; rr(c, -44, 2, 88, 22, 11); c.fill(); c.fillStyle = '#ffd24a'; sparkle(c, 0, 0, 13, t * .5);
+  c.fillStyle = '#fff'; rr(c, -112, 190, 224, 22, 11); c.fill(); c.fillStyle = 'rgba(240,118,159,.25)'; rr(c, -112, 204, 224, 8, 4); c.fill();
+  /* the handle, with the ring that fills */
+  const k = show && show.st < 2 ? 1 : clamp(st.prog / need(), 0, 1);
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 268, 46, 0, 7); c.fill();
+  c.strokeStyle = '#ffe3ec'; c.lineWidth = 8; c.beginPath(); c.arc(0, 268, 37, 0, 7); c.stroke();
+  if (k > 0) { c.strokeStyle = '#ffc53a'; c.lineCap = 'round'; c.beginPath(); c.arc(0, 268, 37, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke(); }
+  c.save(); c.translate(0, 268); c.rotate(crank); c.fillStyle = '#ff7fa8'; rr(c, -9, -27, 18, 54, 9); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, 6, 0, 7); c.fill(); c.fillStyle = '#ff5f93'; c.beginPath(); c.arc(0, -22, 8.5, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(-2.5, -24.5, 2.6, 0, 7); c.fill(); c.restore();
+  /* the door the capsule comes out of */
+  c.fillStyle = '#c9577d'; rr(c, -46, 322, 92, 40, 14); c.fill(); c.fillStyle = '#8f3a58'; rr(c, -40, 328, 80, 34, 10); c.fill();
+  c.restore();
+}
+function shelf(c, t, card) {
+  const cell = SH.w / SH.cols;
+  c.fillStyle = 'rgba(255,255,255,.72)'; rr(c, SH.x - 4, SH.y - 4, SH.w + 8, SH.h + 8, cell * .32); c.fill();
+  for (let i = 0; i < N; i++) {
+    const [x, y] = cellOf(i), got = st.got[i] > 0, hide = show && show.i === i && show.fresh && show.st < 4, pop = slotPop[i] ? Math.max(0, 1 - (now() - slotPop[i]) / .5) : 0, r = cell * .43 * (1 + pop * .25);
+    c.fillStyle = got && !hide ? GROUP[FIG[i][1]][1] : 'rgba(205,222,216,.55)'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+    if (got && !hide) { fig(c, i, x, y, r * 1.62); if (st.got[i] > 1) { const b = cell * .15; c.fillStyle = '#fff'; c.beginPath(); c.arc(x + r * .72, y + r * .72, b, 0, 7); c.fill(); c.fillStyle = '#8a97a0'; c.font = '800 ' + b * 1.2 + 'px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(st.got[i] > 99 ? '99' : st.got[i], x + r * .72, y + r * .76); } }
+    else { c.fillStyle = FIG[i][1] === 4 ? 'rgba(255,196,60,.75)' : 'rgba(150,180,170,.6)'; c.font = '800 ' + cell * .34 + 'px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', x, y + cell * .02); }
+  }
+  c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = '#5f7a72'; c.font = '800 ' + Math.max(14, cell * .3) + 'px system-ui,"Malgun Gothic",sans-serif';
+  c.fillText(have() + ' / ' + N + (card ? '' : '   ·   오늘 ' + st.today.toLocaleString('ko-KR') + '번'), SH.x + SH.w / 2, SH.y - cell * .22);
+}
+function room(c, w, h) {
+  const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#f2fbf5'); gr.addColorStop(.6, '#dff3ec'); gr.addColorStop(1, '#cfeadf'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  c.fillStyle = 'rgba(255,255,255,.7)'; const gap = Math.max(54, w / 8); for (let y = gap / 2, k = 0; y < h; y += gap, k++) for (let x = (k % 2) * gap / 2 + gap / 4; x < w; x += gap) sparkle(c, x, y, 5, .4);
+}
+function scene(c, w, h, t) {
+  room(c, w, h); machine(c, t); shelf(c, t, false);
+  const fs = Math.max(15, 17 * M.s);
+  if (!typed && t - t0 > 1.2 && !show) { c.globalAlpha = .6 + .35 * Math.sin(t * 3); c.fillStyle = '#4f8a78'; c.textAlign = 'center'; c.font = '800 ' + fs * 1.1 + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillText('키보드를 쳐 보세요', M.x, M.y + 394 * M.s + fs * 1.5 > SH.y - fs * 2.2 ? M.y + 60 * M.s : M.y + 394 * M.s + fs * 1.5); c.globalAlpha = 1; }
+  /* the capsule that came out: rolls out, comes up, shakes, opens, and the figure goes to its place */
+  if (show) {
+    const s = show, u = t - s.t, cx = w / 2, cy = Math.min(h * .42, M.y + 200 * M.s), big = Math.min(w, h) * .2;
+    const dim = s.st === 0 ? 0 : s.st === 4 ? 1 - ease(clamp(u / .45, 0, 1)) : s.st === 1 ? ease(clamp(u / .4, 0, 1)) : 1;
+    if (dim > 0) { c.fillStyle = 'rgba(40,60,70,' + .42 * dim + ')'; c.fillRect(0, 0, w, h); }
+    const ox = M.x, oy = M.y + 345 * M.s, or = CR * M.s * 1.25;
+    if (s.st === 0) { const k = clamp(u / .55, 0, 1), y = oy + (1 - Math.abs(Math.cos(k * Math.PI * 1.5)) * (1 - k)) * 26 * M.s - 6 * M.s; capsule(c, ox, y, or, k * 5, s.g); }
+    else if (s.st === 1) { const k = ease(clamp(u / .5, 0, 1)); capsule(c, lerp(ox, cx, k), lerp(oy + 20 * M.s, cy, k) - Math.sin(k * Math.PI) * 40, lerp(or, big, k), 5 + k * (TAU - 5), s.g); }
+    else if (s.st === 2) { capsule(c, cx + Math.sin(u * 34) * 5 * Math.min(1, u * 2), cy, big * (1 + .04 * Math.sin(u * 34)), Math.sin(u * 30) * .14 * Math.min(1, u * 2), s.g); }
+    else if (s.st === 3) {
+      const k = clamp(u / .35, 0, 1), rare = FIG[s.i][1] === 4;
+      c.save(); c.translate(cx, cy); c.rotate(t * .35); c.globalAlpha = Math.min(1, u * 3); const rg = c.createRadialGradient(0, 0, big * .6, 0, 0, big * 2.7); rg.addColorStop(0, rare ? 'rgba(255,226,122,.55)' : 'rgba(255,255,255,.42)'); rg.addColorStop(1, rare ? 'rgba(255,226,122,0)' : 'rgba(255,255,255,0)'); c.fillStyle = rg; for (let i = 0; i < 12; i++) { c.rotate(Math.PI / 6); c.beginPath(); c.moveTo(0, 0); c.lineTo(-big * .22, -big * 2.6); c.lineTo(big * .22, -big * 2.6); c.fill(); } c.restore(); c.globalAlpha = 1;
+      if (k < 1) { c.globalAlpha = 1 - k; capsule(c, cx, cy, big, 0, s.g, k * 1.6 + .05); c.globalAlpha = 1; }
+      const p = back(clamp(u / .45, 0, 1)); fig(c, s.i, cx, cy + Math.sin(t * 3) * 4, big * 2.5 * p);
+      const a = clamp((u - .25) / .3, 0, 1); c.globalAlpha = a; c.textAlign = 'center'; c.fillStyle = '#fff'; c.font = '900 ' + big * .42 + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillText(FIG[s.i][0], cx, cy + big * 1.95);
+      const tag = s.fresh ? '새 친구!' : st.got[s.i] + '번째 만남', tw = c.measureText(tag).width * .62 + big * .5; c.fillStyle = s.fresh ? '#ff7fa8' : 'rgba(255,255,255,.3)'; rr(c, cx - tw / 2, cy - big * 2.05, tw, big * .46, big * .23); c.fill();
+      c.fillStyle = '#fff'; c.font = '800 ' + big * .26 + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillText(tag, cx, cy - big * 1.73); c.globalAlpha = 1;
+    } else if (s.st === 4) { const k = ease(clamp(u / .5, 0, 1)), [sx, sy, cell] = cellOf(s.i); fig(c, s.i, lerp(cx, sx, k), lerp(cy, sy, k) - Math.sin(k * Math.PI) * 60, lerp(big * 2.5, cell * .7, k)); }
+  }
+  if (peek !== null && !show) { const u = t - peek.t, k = back(clamp(u / .3, 0, 1)) * (1 - ease(clamp((u - 1.3) / .3, 0, 1))), big = Math.min(w, h) * .2, cx = w / 2, cy = h * .4; c.fillStyle = 'rgba(40,60,70,' + .36 * clamp(k, 0, 1) + ')'; c.fillRect(0, 0, w, h); fig(c, peek.i, cx, cy, big * 2.5 * k); c.globalAlpha = clamp(k, 0, 1); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '900 ' + big * .42 + 'px system-ui,"Malgun Gothic",sans-serif'; c.fillText(FIG[peek.i][0], cx, cy + big * 1.95); c.globalAlpha = 1; if (u > 1.6) peek = null; }
+  for (const p of bits) { const k = p.t / p.life; c.globalAlpha = 1 - k * k; c.fillStyle = p.c; if (p.k) sparkle(c, p.x, p.y, p.r * 1.8, p.a + p.t * 3); else { c.beginPath(); c.arc(p.x, p.y, p.r * (1 - k * .5), 0, 7); c.fill(); } }
+  c.globalAlpha = 1;
+}
+const SWEET = ['#ff9fbf', '#ffd65a', '#9fd8ff', '#b9f0c9', '#d9c2ff', '#ffffff'];
+function star(x, y, n, col, v) { for (let i = 0; i < n; i++) { const a = R(0, TAU), s = R(.3, 1) * v; bits.push({x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - v * .3, t: 0, life: R(.6, 1.2), c: col[i % col.length], r: R(3, 6.5), k: i % 3 ? 0 : 1, a: R(0, 6)}); } if (bits.length > 400) bits.splice(0, bits.length - 400); }
+
+/* ---- what happens ---- */
+function pick() {
+  const w = i => (FIG[i][1] === 4 ? 2 : 10), miss = []; for (let i = 0; i < N; i++) if (!st.got[i]) miss.push(i);
+  const pool = miss.length && Math.random() < .65 ? miss : FIG.map((f, i) => i); let sum = 0; for (const i of pool) sum += w(i); let r = Math.random() * sum; for (const i of pool) { r -= w(i); if (r <= 0) return i; } return pool[0];
+}
+function drop() {
+  const i = pick(), fresh = !st.got[i]; st.prog -= need(); st.caps++; st.got[i] = (st.got[i] || 0) + 1; dirty = true;
+  let low = 0; for (let k = 1; k < balls.length; k++) if (balls[k].y > balls[low].y) low = k; balls.splice(low, 1); stir(.5);
+  show = {i, g: FIG[i][1], fresh, st: 0, t: now()}; sClunk(); sClunk(.28);
+}
+function input() {
+  if (st.day !== today()) { st.day = today(); st.today = 0; }
+  st.keys++; st.today++; st.prog++; typed = true; dirty = true; crankTo += TAU / 12; sTick(); stir(.16);
+  if (show && show.st === 3 && now() - show.t > .7) next(4);
+}
+function next(n) { show.st = n; show.t = now(); }
+function step(t) {
+  if (!show) { if (st.prog >= need() && img.length) drop(); return; }
+  const u = t - show.t, cx = W / 2, cy = Math.min(H * .42, M.y + 200 * M.s);
+  if (show.st === 0 && u > .6) next(1);
+  else if (show.st === 1 && u > .5) { next(2); sRattle(0); sRattle(.18); sRattle(.36); }
+  else if (show.st === 2 && u > .62) { next(3); sPop(); const rare = FIG[show.i][1] === 4; sFan(rare ? 7 : show.fresh ? 5 : 3); star(cx, cy, rare ? 90 : show.fresh ? 50 : 24, rare ? ['#ffd24a', '#fff3b0', '#ffffff'] : SWEET, rare ? 520 : 380); }
+  else if (show.st === 3 && u > (show.fresh ? 2.3 : 1.5)) next(4);
+  else if (show.st === 4 && u > .5) { slotPop[show.i] = now(); const [x, y] = cellOf(show.i); star(x, y, 12, SWEET, 160); sDing(); show = null; addBall(R(-30, 30), DOME.y - 60); if (have() === N && !st.done) { st.done = 1; setTimeout(() => { sFan(7); for (let i = 0; i < N; i++) { const [x, y] = cellOf(i); star(x, y, 8, SWEET, 200); } }, 500); } }
+}
+function frame() {
+  requestAnimationFrame(frame);
+  const t = now(), dt = Math.min(.05, t - last); last = t;
+  crank += (crankTo - crank) * Math.min(1, dt * 14);
+  for (let i = 0; i < 2; i++) physics(dt / 2); step(t);
+  for (const p of bits) { p.t += dt; p.vy += 520 * dt; p.x += p.vx * dt; p.y += p.vy * dt; } bits = bits.filter(p => p.t < p.life);
+  g.setTransform(D, 0, 0, D, 0, 0); scene(g, W, H, t);
+}
+/* a picture to show off: everything collected so far */
+function card() {
+  const c = document.createElement('canvas'), w = 1080, h = 1350, x = c.getContext('2d'), keep = [M, SH, show, peek]; c.width = w; c.height = h; show = peek = null;
+  room(x, w, h); const sw = 940, cell = sw / 7; SH = {x: 70, y: 420, w: sw, h: cell * 4, cols: 7}; shelf(x, now(), true);
+  x.textAlign = 'center'; x.fillStyle = '#3f6f61'; x.font = '900 84px system-ui,"Malgun Gothic",sans-serif'; x.fillText('캡슐 뽑기', w / 2, 170);
+  x.font = '700 38px system-ui,"Malgun Gothic",sans-serif'; x.fillStyle = '#6f9486'; x.fillText(have() === N ? '다 모았어요!' : N - have() + '개 남았어요', w / 2, 240);
+  M = {x: w / 2 - 330, y: 1040, s: .62}; capsule(x, w / 2 - 150, 1130, 54, -.4, 0); capsule(x, w / 2, 1150, 62, .3, 2); capsule(x, w / 2 + 150, 1130, 54, .7, 3);
+  x.font = '700 28px system-ui,sans-serif'; x.fillStyle = 'rgba(70,110,98,.6)'; x.fillText('KM Bridge', w / 2, h - 44);
+  [M, SH, show, peek] = keep; return c.toDataURL('image/jpeg', .9);
+}
+
+KM.on('tap', k => { if (k.kind === 'enter') { shake = now(); stir(1); } input(); });
+cv.addEventListener('pointerdown', e => { if (st.sound) audio(); if (show) { if (show.st === 3 && now() - show.t > .4) next(4); return; } const c = SH.w / SH.cols, i = Math.floor((e.clientX - SH.x) / c) + Math.floor((e.clientY - SH.y) / c) * SH.cols; if (e.clientX >= SH.x && e.clientX < SH.x + SH.w && e.clientY >= SH.y && e.clientY < SH.y + SH.h && st.got[i] > 0) peek = {i, t: now()}; else if (Math.abs(e.clientX - M.x) < 130 * M.s && e.clientY < M.y + 400 * M.s) { shake = now(); stir(1); } });
+const snd = document.getElementById('snd');
+function sndBtn() { const on = loud(); snd.className = on ? '' : 'hot'; snd.lastElementChild.textContent = on ? '소리 끄기' : '소리 켜기'; }
+snd.addEventListener('click', () => { st.sound = !loud(); if (st.sound) { audio(); setTimeout(() => { sndBtn(); sDing(); }, 60); } dirty = true; sndBtn(); });
+document.getElementById('shr').addEventListener('click', () => { KM.share(card(), '캡슐 뽑기').catch(() => {}); });
+setInterval(() => { if (dirty) { dirty = false; KM.save(st); } }, 4000);
+KM.ready.then(async () => {
+  const s = KM.saved; if (s && typeof s === 'object') { for (const k in st) if (typeof s[k] === typeof st[k] && k !== 'got') st[k] = s[k]; if (Array.isArray(s.got)) st.got = s.got.slice(0, N).map(v => v | 0); if (s.done) st.done = 1; }
+  for (let i = 0; i < N; i++) st.got[i] = st.got[i] || 0; if (st.day !== today()) { st.day = today(); st.today = 0; } st.prog = clamp(st.prog | 0, 0, 600);
+  if (st.sound) audio(); sndBtn();
+  for (let i = 0; i < 17; i++) addBall(R(-60, 60), DOME.y + R(-50, 60));
+  await Promise.all(FIG.map(async (f, i) => { try { img[i] = await createImageBitmap(new Blob([KM.bytes('f' + i + '.webp')], {type: 'image/webp'})); } catch (e) { /* that place stays empty */ } }));
+});
+size(); frame();
+</script>

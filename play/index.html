@@ -22,6 +22,8 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 #cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;background:var(--bg)}#cover.over{background:rgba(10,12,18,.6)}#cover[hidden]{display:none}
 .card{margin:auto;width:min(400px,100%);background:var(--card);border-radius:24px;padding:20px;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,.14)}
 .card>img{display:block;width:100%;aspect-ratio:2;object-fit:cover;border-radius:16px;margin-bottom:12px;background:var(--soft)}
+.card>img.pic{aspect-ratio:auto;max-height:56vh;width:auto;max-width:100%;margin:0 auto 6px;object-fit:contain;box-shadow:0 2px 14px rgba(0,0,0,.16)}
+@media(max-height:560px) and (orientation:landscape){.card:has(>img.pic){width:min(520px,100%);display:grid;grid-template-columns:auto 1fr;grid-template-rows:1fr auto auto auto 1fr;column-gap:18px}.card>img.pic{grid-row:1/6;max-height:calc(100vh - 140px);margin:0}.card:has(>img.pic)>button{grid-column:2}.card:has(>img.pic)>button:nth-of-type(1){grid-row:2}.card:has(>img.pic)>button:nth-of-type(2){grid-row:3}.card:has(>img.pic)>button:nth-of-type(3){grid-row:4}}
 h1{font-size:21px;line-height:1.3;margin:0}.by{color:var(--sub);font-size:13.5px;margin:2px 0 14px}
 .w{display:flex;align-items:center;gap:12px;text-align:left;padding:9px 2px;border-top:1px solid var(--line)}.w svg{width:24px;height:24px;flex:none;color:var(--c0)}.w small{display:block;color:var(--sub);font-size:12.5px}.w.hot svg,.w.hot small{color:var(--warn)}
 .safe{margin:12px 0 0;padding:10px 12px;border-radius:14px;background:var(--soft);font-size:13px;color:var(--sub)}
@@ -79,8 +81,12 @@ function run(){
  can={};app.wants.forEach(k=>{can[k]=true;});cover(null);$('#err').textContent='';
  if(frame)frame.remove();
  frame=el('iframe');frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('allow','autoplay');frame.title=app.name;frame.srcdoc=KMBox.doc(html);$('#st').prepend(frame);frame.focus();
- bar();if(!LV)connect(false);
+ bar();if(!LV)connect(false);awake();
 }
+/* the phone stands on the desk to be looked at: its screen stays on while a page runs */
+let lock=null;
+function awake(){if(!frame||lock||document.hidden||!navigator.wakeLock)return;navigator.wakeLock.request('screen').then(l=>{lock=l;l.addEventListener('release',()=>{lock=null;});},()=>{});}
+document.addEventListener('visibilitychange',awake);
 const send=m=>{if(frame&&frame.contentWindow)frame.contentWindow.postMessage(Object.assign({km:1},m),'*');};
 const DEMO=[{slot:0,name:'PC',kind:'pc',on:true},{slot:1,name:'맥북',kind:'mac',on:true},{slot:2,name:'폰',kind:'phone',on:true}];
 const state=()=>{const see=can.devices||can.switch,l=!see?[]:LV?D:DEMO;return {board:!!LV,can,devices:l.map(d=>({slot:d.slot,name:d.name,kind:d.kind,on:d.on})),active:!see?-1:LV?act:Math.max(0,demoAt)};};
@@ -97,6 +103,7 @@ addEventListener('message',async e=>{
   else if(m.a==='switch'){if(!can.switch)throw new Error('not allowed');v=await toDev(m.v);}
   else if(m.a==='draw'){if(!can.draw)throw new Error('not allowed');v=await draw(m.v);}
   else if(m.a==='stop'){if(job)job.stop=true;}
+  else if(m.a==='share')v=await share(m.v);
   else throw new Error('unknown');
  }catch(x){err=String(x&&x.message||x).slice(0,80);}
  calls--;send({a:'re',id:m.id,v,err});
@@ -105,6 +112,21 @@ async function toDev(s){
  if(!Number.isInteger(s)||s<0||s>7)throw new Error('slot');
  if(!LV){if(!DEMO[s])throw new Error('slot');demoAt=s;send({a:'state',state:state()});return true;}
  const r=await LV.link.line('fw s '+s);if(!r.ok)throw new Error(r.err||'no');return true;
+}
+
+/* ---- a picture the page made, to show off: it cannot send or keep anything itself, so the person does it from here ---- */
+let showing=false;
+async function share(v){
+ const m=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.exec(v&&v.picture||'');if(!m||v.picture.length>12e6)throw new Error('picture');if(showing||job)throw new Error('busy');
+ if(!navigator.userActivation||!navigator.userActivation.isActive)throw new Error('press');   // only right after the person pressed something in the page: it cannot put pictures up by itself
+ showing=true;
+ try{
+  const bin=atob(v.picture.slice(v.picture.indexOf(',')+1)),by=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)by[i]=bin.charCodeAt(i);
+  const ext=m[1]==='png'?'png':'jpg',f=new File([by],((/^[\w가-힣 -]{1,30}$/.exec(v.name||'')||[app.name])[0])+'.'+ext,{type:'image/'+m[1]}),url=URL.createObjectURL(f),img=el('img','pic');img.alt='';img.src=url;
+  const can=navigator.canShare&&navigator.canShare({files:[f]});
+  const did=await new Promise(ok=>cover([img,can&&btn('보내기',true,()=>navigator.share({files:[f]}).then(()=>ok(true),()=>{})),btn('사진으로 저장',!can,()=>{const a=el('a');a.href=url;a.download=f.name;a.click();ok(true);}),btn('닫기',false,()=>ok(false))],true));
+  setTimeout(()=>URL.revokeObjectURL(url),30000);return did;
+ }finally{showing=false;cover(null);if(frame)frame.focus();}
 }
 
 /* ---- drawing with the mouse of the PC: the person says yes to every one, and the board stops as soon as they touch the mouse ---- */
