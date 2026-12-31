@@ -1,0 +1,7 @@
+{
+  "name": "타자 불꽃놀이",
+  "say": "키를 칠 때마다 불꽃이 터져요",
+  "by": "KM Bridge",
+  "wants": ["taps", "mouse"],
+  "art": "art.svg"
+}

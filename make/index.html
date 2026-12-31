@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>기능 만들기 · KM Bridge</title>
+<style>
+:root{--bg:#f3f4f7;--card:#fff;--text:#101217;--sub:#5c6370;--soft:#f0f2f5;--line:#e3e6ec;--c0:#2d6bff;--warn:#a15f00;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0c0f;--card:#17191e;--text:#f2f3f5;--sub:#a1a8b5;--soft:#22252c;--line:#2b2f38;--c0:#7aa3ff;--warn:#f0a43a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:400 15.5px/1.65 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:720px;margin:0 auto;padding:20px 16px 48px}a{color:var(--c0);font-weight:650;text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:25px;line-height:1.3;margin:14px 0 6px}h2{font-size:18px;margin:34px 0 8px}p{margin:8px 0}.lead{color:var(--sub)}
+pre{margin:8px 0;padding:14px 16px;border-radius:14px;background:#15171d;color:#e6e9f0;font:13px/1.6 ui-monospace,Consolas,monospace;overflow:auto;tab-size:2}
+code{font:13.5px ui-monospace,Consolas,monospace;background:var(--soft);padding:1px 6px;border-radius:6px}pre code{background:none;padding:0;font:inherit}
+.t{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}table{border-collapse:collapse;width:100%;font-size:14.5px}td,th{padding:9px 13px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}tr:first-child>*{border-top:0}th{font-size:13px;color:var(--sub);font-weight:600}td:first-child{white-space:nowrap}
+.go{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.go a,.go button{font:inherit;font-weight:700;border:0;cursor:pointer;min-height:46px;padding:11px 20px;border-radius:14px;background:var(--card);color:var(--text)}.go .pri{background:#2d6bff;color:#fff}.go a:hover{text-decoration:none}
+.name{font:600 13px ui-monospace,Consolas,monospace;color:var(--sub);margin:16px 0 0}
+</style>
+</head>
+<body>
+<main>
+<a href="../">← KM Bridge</a>
+<h1>기능 만들기</h1>
+<p class="lead">웹페이지 한 장이면 돼요. 보드가 없어도 만들고 시험할 수 있어요.</p>
+<div class="go"><a class="pri" href="../play/?try">내 파일로 시험하기</a><button id="copy">처음 파일 두 개 받기</button></div>
+
+<h2>파일 두 개</h2>
+<p class="name">app.json</p>
+<pre><code id="j">{
+  "name": "점 찍기",
+  "say": "키를 칠 때마다 점이 생겨요",
+  "by": "내 이름",
+  "wants": ["taps", "devices"]
+}</code></pre>
+<p class="name">app.html</p>
+<pre><code id="h">&lt;style&gt;body { margin: 0; background: #123 } i { position: absolute; width: 24px; height: 24px; border-radius: 50%; background: gold }&lt;/style&gt;
+&lt;script&gt;
+KM.on('tap', k =&gt; {
+  const dot = document.createElement('i');
+  dot.style.left = Math.random() * 95 + '%';
+  dot.style.top = Math.random() * 95 + '%';
+  if (k.kind === 'enter') dot.style.background = 'tomato';
+  document.body.append(dot);
+});
+&lt;/script&gt;</code></pre>
+<p>그림과 소리는 옆에 두고 <code>"files": ["cat.png", "meow.mp3"]</code>처럼 이름을 적으면 <code>KM.file('cat.png')</code>로 써요. 목록에 보일 그림은 <code>"art": "art.png"</code> (가로 2 : 세로 1).</p>
+
+<h2>wants: 허락받을 것</h2>
+<p>필요한 것만 적으세요. 처음 열 때 이 목록을 보여 주고 허락을 받아요.</p>
+<div class="t"><table>
+<tr><th>이름</th><th>받는 것</th></tr>
+<tr><td><code>taps</code></td><td><code>KM.on('tap', k =&gt; …)</code><br>키를 친 때. <code>k.kind</code>는 enter, back, key</td></tr>
+<tr><td><code>keys</code></td><td><code>KM.on('key', k =&gt; …)</code><br><code>k.code</code> KeyA · <code>k.char</code> a · <code>k.korean</code> · <code>k.jamo</code> ㅁ · <code>k.shift</code> <code>ctrl</code> <code>alt</code> <code>win</code><br>잠긴 PC에 친 글자는 <code>k.hidden</code>만 와요</td></tr>
+<tr><td><code>mouse</code></td><td><code>KM.on('mouse', m =&gt; …)</code> <code>m.dx</code> <code>m.dy</code> <code>m.wheel</code> <code>m.buttons</code><br><code>KM.on('click', c =&gt; …)</code> <code>c.button</code> 1 왼쪽, 2 오른쪽, 3 가운데</td></tr>
+<tr><td><code>devices</code></td><td><code>KM.devices</code> <code>[{slot, name, kind, on}]</code> · <code>KM.active</code> 지금 쓰는 slot<br><code>KM.on('device', d =&gt; …)</code> 바뀔 때</td></tr>
+<tr><td><code>switch</code></td><td><code>KM.switchTo(slot)</code></td></tr>
+<tr><td><code>draw</code></td><td><code>KM.draw([[[-1,-1],[1,1]], …], 크기)</code> 선 여러 개, 점은 -1에서 1<br>그릴 때마다 사람에게 물어보고, 마우스를 건드리면 멈춰요</td></tr>
+</table></div>
+<p><code>KM.save({…})</code>로 저장하고 다음에 <code>KM.saved</code>로 읽어요(64KB까지). <code>KM.saved</code>와 <code>KM.devices</code>는 <code>KM.ready.then(…)</code> 뒤에 채워져요.</p>
+
+<h2>안 되는 것</h2>
+<p>인터넷에 보내거나 받기, 글 대신 치기, PIN·설정·업데이트. <code>eval</code>, <code>iframe</code>, <code>&lt;script src&gt;</code>도 막혀 있어요. 라이브러리는 app.html 안에 붙여 넣으세요. 실행 중에 만든 <code>onclick="…"</code> 대신 <code>addEventListener</code>를 쓰세요.</p>
+
+<h2>올리기</h2>
+<p>파일을 zip으로 묶어 GitHub에 남겨 주세요. 코드를 읽어 보고 괜찮으면 첫 화면에 올려요. 줄여서 읽기 어렵게 만든 코드는 올리지 않아요. 올린 것은 누구나 볼 수 있어요.</p>
+<div class="go"><a class="pri" id="send" target="_blank" rel="noopener" href="https://github.com/JinwooJang/km-bridge-firmware/issues/new">올려 달라고 하기</a></div>
+</main>
+<script>
+document.getElementById('send').href += '?title=' + encodeURIComponent('기능 올리기: ') + '&body=' + encodeURIComponent('무엇을 하는 기능인가요?\n\n\n목록에 보일 이름:\n그림·소리는 어디서 났나요?:\n\n(app.json, app.html과 그림·소리를 zip으로 묶어 여기에 끌어다 놓으세요)');
+document.getElementById('copy').onclick = () => [['app.json', 'j'], ['app.html', 'h']].forEach(([n, id], i) => setTimeout(() => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([document.getElementById(id).textContent + '\n'], {type: 'text/plain'})); a.download = n; a.click();
+}, i * 400));
+</script>
+</body>
+</html>

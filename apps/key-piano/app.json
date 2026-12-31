@@ -1,0 +1,7 @@
+{
+  "name": "타자 피아노",
+  "say": "글자마다 다른 음이 나요",
+  "by": "KM Bridge",
+  "wants": ["keys", "devices"],
+  "art": "art.svg"
+}

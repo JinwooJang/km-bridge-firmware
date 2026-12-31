@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>KM Bridge 펌웨어 업데이트</title>
+<style>
+:root{--bg:#f3f4f7;--card:#fff;--text:#101217;--sub:#646b78;--faint:#a7adb8;--line:#e6e8ed;--soft:#f0f2f5;--edge:rgba(16,18,23,.06);--c0:#2d6bff;--f0:#2d6bff;--ok:#10a55a;--bad:#e5484d;--shadow:0 1px 2px rgba(16,18,23,.04),0 6px 20px rgba(16,18,23,.05)}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0c0f;--card:#17191e;--text:#f2f3f5;--sub:#99a0ad;--faint:#5c636f;--line:#282c34;--soft:#20232a;--edge:rgba(255,255,255,.07);--c0:#5a8dff;--ok:#2fc46e;--bad:#ff6b6e;--shadow:none}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{max-width:440px;margin:0 auto;padding:28px 18px 40px}
+h1{font-size:19px;margin:0 0 18px;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+h1 svg{width:30px;height:30px;flex:none}
+.lead{color:var(--sub);margin:0 0 20px;font-size:14.5px}
+.card{background:var(--card);border-radius:26px;padding:24px 20px;box-shadow:var(--shadow);border:1px solid var(--edge)}
+.art{display:flex;justify-content:center;margin:2px 0 14px}
+.art svg{width:210px;height:96px}
+h2{font-size:19px;margin:0 0 6px;text-align:center;letter-spacing:-.01em}
+.cap{color:var(--sub);text-align:center;font-size:14px;margin:0 0 16px}
+.ver{display:flex;align-items:center;justify-content:center;gap:12px;font-weight:800;font-size:24px;margin:8px 0 12px}
+.ver s{text-decoration:none;color:var(--faint);font-weight:700}
+.ver svg{width:20px;height:20px;stroke:var(--faint);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+button{font:inherit;border:0;cursor:pointer;color:inherit;background:none}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;padding:15px 16px;border-radius:16px;background:var(--soft);font-weight:700;margin-top:10px}
+.btn.pri{background:var(--f0);color:#fff}
+.btn:disabled{opacity:.45}
+.lnk{display:block;margin:12px auto 0;color:var(--c0);font-weight:700;font-size:14px;padding:6px}
+.bar{height:10px;border-radius:5px;background:var(--soft);overflow:hidden;margin:18px 0 10px}
+.bar i{display:block;height:100%;width:0;background:var(--c0);border-radius:5px;transition:width .2s}
+.big{width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:6px auto 14px;color:#fff}
+.big svg{width:38px;height:38px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.big.ok{background:var(--ok)}.big.no{background:var(--bad)}
+.steps{margin:22px 4px 0;padding:0;list-style:none;counter-reset:s;font-size:14px;color:var(--sub)}
+.steps li{counter-increment:s;display:flex;gap:10px;padding:5px 0}
+.steps li::before{content:counter(s);flex:none;width:22px;height:22px;border-radius:50%;background:var(--card);color:var(--text);font-weight:700;font-size:12.5px;display:flex;align-items:center;justify-content:center}
+.steps b{color:var(--text)}
+footer{margin:26px 4px 0;font-size:13px;color:var(--faint);text-align:center}
+footer a{color:var(--sub)}
+.spin{width:16px;height:16px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--c0);animation:sp .8s linear infinite;display:inline-block;vertical-align:-3px;margin-right:7px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.why{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--soft);color:var(--sub);font:12px/1.45 ui-monospace,Consolas,monospace;word-break:break-all;text-align:left;user-select:all;-webkit-user-select:all}
+</style>
+</head>
+<body>
+<main>
+  <h1><svg viewBox="0 0 28 28"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f86ff"/><stop offset="1" stop-color="#7a4dff"/></linearGradient></defs><rect width="28" height="28" rx="9" fill="url(#lg)"/><path d="M7.5 17.5c0-4.4 2.9-8 6.5-8s6.5 3.6 6.5 8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="7.5" cy="18.5" r="2.1" fill="#fff"/><circle cx="20.5" cy="18.5" r="2.1" fill="#fff"/></svg>KM Bridge 업데이트</h1>
+  <div class="card" id="card"></div>
+  <ol class="steps" id="steps">
+    <li><span>보드의 <b>USB 단자</b>를 이 폰·컴퓨터에 연결</span></li>
+    <li><span><b>보드 연결</b> → 목록에서 <b>KM Bridge</b><br>새 보드는 <b>USB JTAG/serial</b></span></li>
+    <li><span><b>업데이트</b> → 30초쯤 · 설정은 그대로<br>새 보드는 <b>KM Bridge 넣기</b></span></li>
+  </ol>
+  <footer>지금 올라와 있는 버전 <span id="latest">확인 중</span> · <a href="https://github.com/JinwooJang/km-bridge-firmware/releases">파일로 받기</a> · <a href="../">처음으로</a> · <span id="build"></span></footer>
+</main>
+<script>
+'use strict';
+/*
+ * This page has internet (it came from GitHub) and the browser can reach the
+ * board over the USB cable, so the board itself never needs a network:
+ *   - Android Chrome: WebUSB, straight to the board's serial interface (CDC-ACM)
+ *   - Chrome / Edge on a computer: Web Serial (the OS owns that interface there)
+ * Either way the same text lines go over it ("fw v", "fw b", "fw d", "fw e");
+ * the board answers each with one @@{json} line. Boards from 1.3.22.
+ *
+ * A board that has no KM Bridge yet shows the chip's own USB port (303A:1001).
+ * Espressif's esptool-js (esptool-js/, Apache-2.0) puts the first firmware there:
+ * the chip goes into download mode by the port's signals, no button needed.
+ */
+const VID = 0x303A, BLANK = 0x1001, NEED = '1.3.22';
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const ICON = {check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>'};
+const ART = '<div class="art"><svg viewBox="0 0 210 96" fill="none" stroke-linecap="round" stroke-linejoin="round">'
+  + '<rect x="14" y="10" width="44" height="76" rx="9" stroke="var(--faint)" stroke-width="2.5" fill="var(--soft)"/><path d="M30 78h12" stroke="var(--faint)" stroke-width="2.5"/>'
+  + '<path d="M58 48h86" stroke="var(--c0)" stroke-width="3.5" stroke-dasharray="6 6"><animate attributeName="stroke-dashoffset" values="0;-12" dur=".8s" repeatCount="indefinite"/></path>'
+  + '<rect x="144" y="24" width="52" height="48" rx="7" stroke="var(--faint)" stroke-width="2.5" fill="var(--soft)"/>'
+  + '<text x="170" y="53" text-anchor="middle" font-size="12" font-weight="800" fill="var(--sub)" stroke="none">KM</text></svg></div>';
+const WHY = {
+  type: 'KM Bridge 펌웨어 파일이 아니에요', board: '다른 종류의 보드용 파일이에요', chip: '이 보드용 파일이 아니에요', size: '파일 크기가 맞지 않아요',
+  busy: '보드가 이미 다른 업데이트를 받는 중이에요. 15초 뒤 다시 해 보세요', layout: '이 보드는 처음 한 번만 PC로 업데이트해야 해요',
+  write: '보드에 쓰지 못했어요', sign: '공식 펌웨어가 아니에요', verify: '보내는 중에 파일이 깨졌어요. 다시 해 보세요', seq: '보내다가 순서가 어긋났어요. 다시 해 보세요'};
+
+function verCmp(a, b) {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 4; i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0 ? -1 : 1; }
+  return 0;
+}
+
+/* ---------------------------------------------------------------- the cable */
+const android = /Android/i.test(navigator.userAgent);
+const HOW = android && navigator.usb ? 'usb' : navigator.serial ? 'serial' : navigator.usb ? 'usb' : '';
+
+/* WebUSB: find the serial (CDC-ACM) interface pair and use its two bulk pipes.
+ * A failure says at which step it happened (shown small on the page: phones differ). */
+let TRACE = [];
+const note = t => { TRACE.push(t); };
+async function step(name, fn) {
+  try { return await fn(); }
+  catch (e) { e.step = e.step || name; note(name + ': ' + (e.name || 'Error') + ' ' + (e.message || '')); throw e; }
+}
+/* Lines in control requests to the device (board 1.3.23 and later). A phone's own
+ * drivers hold the board's interfaces and Chrome cannot take one from them;
+ * a request to the device itself needs no interface. */
+function ctlLink(dev) {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  const setup = (request, value) => ({requestType: 'vendor', recipient: 'device', request, value, index: 0x4D4B});
+  let id = Math.floor(Math.random() * 60000), buf = '', chain = Promise.resolve();
+  const link = {dead: false, onData: null, ctl: true, close: () => dev.close().catch(() => {})};
+  link.ask = async (line, ms) => {       // one line, its answer as text; null when none came in time
+    id = id % 65000 + 1;
+    const o = await dev.controlTransferOut(setup(0x4B, id), enc.encode(line));
+    if (o.status !== 'ok') { const e = new Error('line ' + o.status); e.refused = o.status === 'stall'; throw e; }
+    for (const until = Date.now() + ms; Date.now() < until; await sleep(2)) {
+      const a = await dev.controlTransferIn(setup(0x4C, id), 255);
+      if (a.status !== 'ok') throw new Error('answer ' + a.status);
+      if (a.data && a.data.byteLength > 1 && a.data.getUint8(0) === 1)
+        return dec.decode(new Uint8Array(a.data.buffer, a.data.byteOffset + 1, a.data.byteLength - 1)).trim();
+    }
+    return null;
+  };
+  link.write = u8 => {
+    buf += dec.decode(u8);
+    for (let i; (i = buf.indexOf('\n')) >= 0;) {
+      const line = buf.slice(0, i).trim();
+      buf = buf.slice(i + 1);
+      if (!line) continue;
+      chain = chain.then(async () => {
+        if (link.dead) return;
+        const t = await link.ask(line, 8000);
+        if (t !== null && link.onData) link.onData(enc.encode('@@' + t + '\n'));
+      }).catch(e => { note('ctl: ' + (e.name || '') + ' ' + (e.message || '')); link.dead = true; });
+    }
+    return Promise.resolve();
+  };
+  return link;
+}
+async function openUsb(dev) {
+  TRACE = [];
+  try { await step('open', () => dev.open()); }
+  catch (e) { await sleep(700); await step('open again', () => dev.open()); }   // the phone's own "allow?" can get in the way once
+  const ctl = ctlLink(dev);
+  try {
+    const t = await step('ctl', () => ctl.ask('fw v', 1500));
+    if (t !== null) return ctl;
+    note('ctl: no answer');
+  } catch (e) { /* an older board refuses the request: the serial interface is the only way in */ }
+  if (!dev.configuration) {
+    // the phone already uses the board's network interface, so this can be refused: go on with what we know
+    try { await step('config', () => dev.selectConfiguration(1)); } catch (e) {}
+  }
+  let commN = 0, dataN = 1, epIn = 2, epOut = 2;      // the board's layout, used when the browser shows none
+  if (dev.configuration) {
+    const itfs = dev.configuration.interfaces;
+    const cls = i => i.alternates.map(a => a.interfaceClass + '.' + a.interfaceSubclass + '/' + a.endpoints.length).join(',');
+    note('interfaces: ' + itfs.map(i => i.interfaceNumber + '=' + cls(i) + (i.claimed ? '*' : '')).join(' '));
+    const comm = itfs.find(i => i.alternates.some(a => a.interfaceClass === 2 && a.interfaceSubclass === 2));
+    const data = comm && itfs.find(i => i.interfaceNumber === comm.interfaceNumber + 1);
+    const alt = data && data.alternates.find(a => a.interfaceClass === 10 && a.endpoints.length >= 2);
+    if (!alt) { const e = new Error('nocdc'); e.step = 'find'; throw e; }
+    commN = comm.interfaceNumber; dataN = data.interfaceNumber;
+    epIn = alt.endpoints.find(e => e.direction === 'in').endpointNumber;
+    epOut = alt.endpoints.find(e => e.direction === 'out').endpointNumber;
+  } else note('interfaces: not shown');
+  try { await step('claim', () => dev.claimInterface(dataN)); }
+  catch (e) { e.held = true; throw e; }
+  try {     // "a terminal is listening" (the board answers fw lines without it too)
+    await step('claim control', () => dev.claimInterface(commN));
+    await step('dtr', () => dev.controlTransferOut({requestType: 'class', recipient: 'interface', request: 0x22, value: 3, index: commN}));
+  } catch (e) { /* not needed */ }
+  const link = {dead: false, onData: null, write: u8 => dev.transferOut(epOut, u8), close: () => dev.close().catch(() => {})};
+  (async () => {
+    try {
+      for (;;) {
+        const r = await dev.transferIn(epIn, 4096);
+        if (r.status === 'stall') { await dev.clearHalt('in', epIn); continue; }
+        if (r.data && r.data.byteLength && link.onData) link.onData(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+      }
+    } catch (e) { note('read: ' + (e.name || '') + ' ' + (e.message || '')); }
+    link.dead = true;
+  })();
+  return link;
+}
+async function openSerial(port) {
+  await port.open({baudRate: 115200});
+  try { await port.setSignals({dataTerminalReady: true}); } catch (e) {}
+  const writer = port.writable.getWriter(), reader = port.readable.getReader();
+  const link = {dead: false, onData: null, write: u8 => writer.write(u8),
+    close: async () => { try { await reader.cancel(); } catch (e) {} try { writer.releaseLock(); await port.close(); } catch (e) {} }};
+  (async () => {
+    try {
+      for (;;) {
+        const {value, done} = await reader.read();
+        if (done) break;
+        if (value && link.onData) link.onData(value);
+      }
+    } catch (e) { /* unplugged or restarted */ }
+    link.dead = true;
+  })();
+  return link;
+}
+/* The chip's own serial port through WebUSB, dressed as a SerialPort for esptool-js.
+ * Only where the phone leaves that port alone; else the chip's debug port or the phone's Web Serial is used. */
+function usbPort(dev) {
+  let run = false;
+  const sig = {dataTerminalReady: false, requestToSend: false};
+  const port = {readable: null, writable: null, getInfo: () => ({usbVendorId: dev.vendorId, usbProductId: dev.productId}),
+    open: async () => {
+      if (!dev.opened) await dev.open();
+      const all = dev.configuration.interfaces, data = all.find(i => i.alternates[0].interfaceClass === 10), comm = all.find(i => i.alternates[0].interfaceClass === 2);
+      port.comm = comm.interfaceNumber;
+      await dev.claimInterface(data.interfaceNumber); await dev.claimInterface(port.comm);
+      const ep = d => data.alternates[0].endpoints.find(e => e.direction === d).endpointNumber, i = ep('in'), o = ep('out');
+      run = true;
+      port.readable = new ReadableStream({
+        pull: async c => {
+          while (run) {
+            const r = await dev.transferIn(i, 64).catch(e => { if (run) throw e; return {}; });
+            if (r.status === 'stall') await dev.clearHalt('in', i);
+            else if (r.data && r.data.byteLength) return c.enqueue(new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength));
+          }
+        }, cancel: () => { run = false; }});
+      port.writable = new WritableStream({write: async u8 => { const r = await dev.transferOut(o, u8); if (r.status !== 'ok') throw new Error('out ' + r.status); }});
+    },
+    setSignals: async s => {
+      Object.assign(sig, s);
+      await dev.controlTransferOut({requestType: 'class', recipient: 'interface', request: 0x22, value: (sig.dataTerminalReady ? 1 : 0) | (sig.requestToSend ? 2 : 0), index: port.comm});
+    },
+    close: async () => { run = false; port.readable = port.writable = null; await dev.close(); }};
+  return port;
+}
+/* a board without KM Bridge: fresh = {port}, or {dev}: through its debug port, or, on a phone that keeps the port to itself, {pick: true}: to be chosen once more as a serial port */
+let fresh = null;
+class Fresh extends Error {}
+/* Many phones keep every serial port to themselves; the chip's debug port (jtag.js) is still free then. */
+async function openDebug(dev) {
+  const {Jtag} = await import('./jtag.js'), j = new Jtag(dev);
+  try { await j.open(); const id = await j.id(); note('jtag ' + id.map(x => x.toString(16)).join(' ')); return {j, chip: id[0]}; }
+  catch (e) { await j.close(); throw e; }
+}
+async function freshUsb(dev) {
+  const port = usbPort(dev);
+  try { await port.open(); await port.close(); fresh = {port}; }
+  catch (e) { note('new: ' + (e.name || '') + ' ' + (e.message || '')); try { await dev.close(); } catch (e2) {} 
+    try { const d = await openDebug(dev); await d.j.close(); fresh = {dev}; }
+    catch (e2) { note('jtag: ' + (e2.name || '') + ' ' + (e2.message || '')); fresh = {pick: true}; }
+  }
+}
+
+/* pick: true = ask the person (needs their tap), false = only a board already allowed */
+let how = HOW;
+async function openLink(pick) {
+  if (how === 'usb') {
+    const dev = pick ? await navigator.usb.requestDevice({filters: [{vendorId: VID}]})
+      : (await navigator.usb.getDevices()).find(d => d.vendorId === VID);
+    if (!dev) throw new Error('none');
+    if (dev.productId === BLANK) { TRACE = []; await freshUsb(dev); throw new Fresh(); }
+    try { return await openUsb(dev); }
+    catch (e) { try { await dev.close(); } catch (e2) {} throw e; }
+  }
+  TRACE = [];
+  const port = pick ? await navigator.serial.requestPort(android ? {} : {filters: [{usbVendorId: VID}]})
+    : (await navigator.serial.getPorts()).find(p => (p.getInfo().usbVendorId || VID) === VID);
+  if (!port) throw new Error('none');
+  if (port.getInfo().usbProductId === BLANK) { fresh = {port}; throw new Fresh(); }
+  return step('serial open', () => openSerial(port));
+}
+
+/* lines out, @@{json} lines back, one at a time */
+function talk(link) {
+  const enc = new TextEncoder(), dec = new TextDecoder();
+  let buf = '', waiter = null;
+  link.onData = u8 => {
+    buf += dec.decode(u8, {stream: true});
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      const at = line.indexOf('@@');
+      if (at < 0 || !waiter) continue;
+      let j = null;
+      try { j = JSON.parse(line.slice(at + 2)); } catch (e) { continue; }
+      const w = waiter; waiter = null; w(j);
+    }
+  };
+  return (line, ms) => new Promise((ok, no) => {
+    if (link.dead) return no(new Error('link'));
+    const t = setTimeout(() => { waiter = null; no(new Error('timeout')); }, ms);
+    waiter = j => { clearTimeout(t); ok(j); };
+    Promise.resolve(link.write(enc.encode(line + '\n'))).catch(e => { clearTimeout(t); waiter = null; no(e); });
+  });
+}
+
+/* ---------------------------------------------------------------- state */
+let L = null;           // what GitHub has: {version, file, size, sha256, notes, boards: {zero: {file, size, sha256}}}
+let board = 'devkitc';  // which board is connected: it says so itself ("board"); one that does not is the DevKitC
+// the file for the connected board: the top-level one is the DevKitC's (older pages and boards read only that)
+const F = () => {
+  const f = L && (L.boards && L.boards[board] || (board === 'devkitc' ? L : null));
+  return f && /^[\w.-]+\.bin$/.test(f.file) && /^[0-9a-f]{64}$/.test(f.sha256) && f.size > 0x10000 ? f : null;
+};
+let link = null, say = null;
+let cur = '';           // the board's version
+let V = {phase: HOW ? 'start' : 'nosupport'};
+
+function draw() {
+  const v = V, c = $('card');
+  $('steps').style.display = v.phase === 'start' || v.phase === 'nosupport' ? '' : 'none';
+  const btn = (t, fn, pri, off) => '<button class="btn' + (pri ? ' pri' : '') + '" onclick="' + fn + '"' + (off ? ' disabled' : '') + '>' + t + '</button>';
+  if (v.phase === 'nosupport') {
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>이 브라우저에서는 올릴 수 없어요</h2>'
+      + '<p class="cap">' + (ios ? 'iPhone·iPad의 브라우저는 USB로 보내는 기능이 없어요.<br>갤럭시 폰이나 컴퓨터에서 이 페이지를 열어 주세요.'
+        : '갤럭시 폰은 <b>Chrome</b>, 컴퓨터는 <b>Chrome</b>이나 <b>Edge</b>로 열어 주세요.') + '</p>';
+  } else if (v.phase === 'start') {
+    c.innerHTML = ART + '<h2>보드를 USB로 연결하세요</h2><p class="cap">' + (v.msg ? esc(v.msg) : '연결한 뒤 아래 버튼을 눌러요') + '</p>'
+      + btn('보드 연결', 'connect()', true)
+      + (v.alt ? btn('다른 방법으로 연결', "connect('serial')") : '')
+      + (v.why ? '<p class="why" onclick="copyWhy()">' + esc(v.why) + '</p>' : '')
+      + (HOW === 'serial' ? '<p class="cap" style="margin:14px 0 0;font-size:13px">COM 포트를 못 쓰는 컴퓨터라면 보드를 연결한 채<br><a href="http://192.168.7.1/" style="color:var(--c0);font-weight:700">설정 화면(192.168.7.1)</a> → ⚙ → 업데이트</p>' : '');
+  } else if (v.phase === 'busy') {
+    c.innerHTML = '<h2><span class="spin"></span>' + esc(v.msg) + '</h2><p class="cap">&nbsp;</p>';
+  } else if (v.phase === 'new') {
+    if (fresh.pick && !navigator.serial) c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>새 보드의 첫 설치는 이 폰에서 안 돼요</h2>'
+      + '<p class="cap">컴퓨터의 <b>Chrome</b>이나 <b>Edge</b>에서 이 페이지를 열어 주세요.<br>한 번 넣은 뒤에는 이 폰에서도 업데이트할 수 있어요.</p>' + btn('다른 보드 연결', 'connect()');
+    else c.innerHTML = ART.replace('>KM<', '>NEW<') + '<h2>새 보드예요</h2><p class="cap">' + (v.msg ? esc(v.msg) : fresh.pick ? '누르면 목록이 한 번 더 나와요. 같은 보드를 골라 주세요' : '1분 안에 끝나요') + '</p>'
+      + btn('KM Bridge 넣기', 'install()', true) + (v.why ? '<p class="why" onclick="copyWhy()">' + esc(v.why) + '</p>' : '');
+  } else if (v.phase === 'in') {
+    c.innerHTML = '<div class="big ok">' + ICON.check + '</div><h2>KM Bridge ' + esc(L.version) + '을 넣었어요</h2><p class="cap">'
+      + (v.replug ? 'USB 선을 뽑았다가 다시 꽂으면 켜져요.<br>' : '') + (android ? '이제 설정을 열어 PC와 키보드를 연결하세요' : '이제 설정을 열어 PC와 폰을 연결하세요') + '</p>'
+      + '<a class="btn pri" style="text-decoration:none" href="' + (android ? '../setup/' : 'http://192.168.7.1/') + '">설정 열기</a>'
+      + (android ? '<p class="cap" style="margin:14px 0 0;font-size:13px">인터넷이 없으면 <b>네트워크에 로그인</b> 알림을 누르세요</p>' : '');
+  } else if (v.phase === 'old') {
+    c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>먼저 한 번은 컴퓨터에서 올려야 해요</h2>'
+      + '<p class="cap">이 보드는 ' + esc(cur || '예전 버전') + '이에요. 여기서 올리는 방법은 ' + NEED + '부터 돼요.<br>컴퓨터에서 설정 화면(192.168.7.1)을 열고 ⚙ → 펌웨어 업데이트를 눌러 주세요.</p>'
+      + btn('다른 보드 연결', 'connect()');
+  } else if (v.phase === 'ready') {
+    const c2 = L ? verCmp(L.version, cur) : 0, nofile = L && !F();
+    if (!L) c.innerHTML = '<h2>새 버전을 확인하지 못했어요</h2><p class="cap">보드는 ' + esc(cur) + '이에요. 인터넷 연결을 확인하세요.</p>' + btn('다시 확인', 'recheck()', true);
+    else if (nofile) c.innerHTML = '<div class="big">' + ICON.x + '</div><h2>이 보드용 파일이 아직 없어요</h2><p class="cap">보드 ' + esc(cur) + ' · ' + esc(board) + '</p>' + btn('다시 확인', 'recheck()');
+    else if (c2 > 0) c.innerHTML = '<h2>새 버전이 나왔어요</h2><div class="ver"><s>' + esc(cur) + '</s>' + ICON.arrow + '<span>' + esc(L.version) + '</span></div>'
+      + '<p class="cap">' + (L.notes ? esc(L.notes) + '<br>' : '') + '30초쯤 걸리고 그동안 키보드·마우스가 멈춰요</p>' + btn('업데이트', 'update()', true);
+    else c.innerHTML = '<div class="big ok">' + ICON.check + '</div><h2>최신 버전이에요</h2><p class="cap">보드 ' + esc(cur) + (c2 < 0 ? ' · 여기 올라온 것은 ' + esc(L.version) : '') + '</p>'
+      + '<button class="lnk" onclick="update()">' + esc(L.version) + ' 다시 올리기</button>';
+  } else if (v.phase === 'get' || v.phase === 'send') {
+    c.innerHTML = '<h2>' + (v.phase === 'get' ? '새 버전 받는 중' : '보드에 보내는 중') + ' <span id="pct">' + v.pct + '</span>%</h2>'
+      + '<div class="bar"><i id="bar" style="width:' + v.pct + '%"></i></div><p class="cap">' + (v.phase === 'get' ? '&nbsp;' : '선을 뽑지 마세요') + '</p>';
+  } else if (v.phase === 'restart') {
+    c.innerHTML = '<h2><span class="spin"></span>새 버전으로 다시 켜는 중</h2><div class="bar"><i style="width:100%"></i></div>'
+      + '<p class="cap">선을 뽑지 마세요 · <span id="left">' + v.left + '</span>초' + (HOW === 'usb' ? '<br>보드 접근을 다시 물으면 허용해 주세요' : '') + '</p>';
+  } else if (v.phase === 'done') {
+    c.innerHTML = '<div class="big ok">' + ICON.check + '</div><h2>' + (v.seen ? esc(v.seen) + ' 버전으로 업데이트했어요' : '업데이트를 마쳤어요') + '</h2>'
+      + '<p class="cap">' + (v.seen ? '이제 선을 뽑아도 돼요' : '보드가 다시 켜졌어요. 키보드·마우스가 돌아오면 선을 뽑아도 돼요') + '</p>';
+  } else if (v.phase === 'back') {
+    c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>업데이트되지 않았어요</h2>'
+      + '<p class="cap">새 버전이 켜지지 않아 보드가 이전 버전(' + esc(v.seen) + ')으로 돌아왔어요</p>' + btn('다시 해 보기', 'update()');
+  } else if (v.phase === 'fail') {
+    c.innerHTML = '<div class="big no">' + ICON.x + '</div><h2>' + (v.first ? '넣지 못했어요' : '업데이트하지 못했어요') + '</h2><p class="cap">' + esc(v.msg) + (v.first ? '' : '<br>보드는 지금 버전 그대로예요') + '</p>'
+      + btn('다시 해 보기', v.again || 'update()', true) + (v.why ? '<p class="why" onclick="copyWhy()">' + esc(v.why) + '</p>' : '');
+  }
+}
+const pct = p => { V.pct = p; const b = $('bar'); if (b) { b.style.width = p + '%'; $('pct').textContent = p; } };
+
+async function loadLatest() {
+  try {
+    const r = await fetch('../latest.json?t=' + Date.now(), {cache: 'no-store'});
+    const j = await r.json();
+    if (r.ok && /^\d+(\.\d+){1,3}$/.test(j.version) && /^[\w.-]+\.bin$/.test(j.file) && /^[0-9a-f]{64}$/.test(j.sha256) && j.size > 0x10000) L = j;
+  } catch (e) { L = null; }
+  $('latest').textContent = L ? L.version : '확인하지 못함';
+}
+window.recheck = async () => { await loadLatest(); draw(); };
+
+async function hello() {
+  say = talk(link);
+  let v = null;
+  for (let i = 0; i < 2 && !v; i++) v = await say('fw v', 1500).catch(() => null);
+  if (v && v.ok) { cur = v.fw; board = /^[a-z0-9]{1,16}$/.test(v.board || '') ? v.board : 'devkitc'; return true; }
+  // an older board does not know "fw": ask the way the setup page does, for its version
+  const s = await say('api a=status', 2500).catch(() => null);
+  cur = s && s.fw || '';
+  board = 'devkitc';
+  return false;
+}
+const BUILD = 9;      // shown at the bottom, so it is clear which copy of this page is open
+const chromeVer = (navigator.userAgent.match(/Chrome\/([\d.]+)/) || [])[1] || '?';
+const whyText = e => 'p' + BUILD + ' · ' + how + ' · Chrome ' + chromeVer + (android ? ' Android' : '') + ' · ' + (TRACE.length ? TRACE.join(' | ') : (e && (e.name + ' ' + e.message)) || '');
+window.copyWhy = () => { try { navigator.clipboard.writeText(V.why || ''); } catch (e) {} };
+/* auto: a board this browser may already use was plugged in (or is there when the page opens): nothing to press */
+let busy = false;
+window.connect = async (way, auto) => {
+  if (busy) return;
+  busy = true;
+  try { await connect1(way, auto); } finally { busy = false; }
+};
+async function connect1(way, auto) {
+  if (link) { link.close(); link = null; }
+  how = way || HOW;
+  try { link = await openLink(!auto); }
+  catch (e) {
+    if (auto && !(e instanceof Fresh)) return;      // the button is still there
+    if (e instanceof Fresh) V = {phase: 'new'};
+    else if (e.name === 'NotFoundError') V = {phase: 'start', msg: '목록에서 KM Bridge나 새 보드(USB JTAG/serial)를 골라 주세요'};
+    else V = {phase: 'start', why: whyText(e), alt: how === 'usb' && !!navigator.serial,
+      msg: e.message === 'nocdc' ? 'KM Bridge 보드가 아니에요'
+        : how === 'serial' ? '보드를 열지 못했어요. 다른 창이나 프로그램이 쓰고 있으면 닫아 주세요'
+        : e.held ? '이 보드의 펌웨어는 폰에서 올릴 수 없는 옛 버전이에요. 컴퓨터에서 한 번만 업데이트하면 다음부터는 폰에서 돼요'
+        : e.name === 'SecurityError' || e.name === 'NotAllowedError' ? '폰이 보드 접근을 물으면 허용을 눌러 주세요'
+        : '보드를 열지 못했어요. 아래 회색 글씨를 알려 주세요'};
+    return draw();
+  }
+  V = {phase: 'busy', msg: '보드 확인 중'}; draw();
+  const ok = await hello();
+  if (!L) await loadLatest();
+  if (!ok && !cur) {      // opened, but the board never answered
+    const why = whyText() + ' | no answer';
+    link.close(); link = null;
+    V = auto ? {phase: 'start'} : {phase: 'start', msg: '보드가 대답하지 않아요. 아래 회색 글씨를 알려 주세요', why, alt: how === 'usb' && !!navigator.serial};
+  } else V = {phase: ok ? 'ready' : 'old'};
+  draw();
+}
+
+/* a file of this site, checked; null when it did not come (the card says so) */
+async function getFile(f, more) {
+  V = {phase: 'get', pct: 0}; draw();
+  try {
+    let u8;
+    const r = await fetch('../' + f.file, {cache: 'no-store'});
+    if (!r.ok) throw 0;
+    const rd = r.body.getReader();
+    u8 = new Uint8Array(f.size);
+    let got = 0;
+    for (;;) {
+      const {value, done} = await rd.read();
+      if (done) break;
+      if (got + value.length > f.size) throw 1;
+      u8.set(value, got); got += value.length; pct(Math.round(got / f.size * 100));
+    }
+    const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', u8)), b => ('0' + b.toString(16)).slice(-2)).join('');
+    if (got !== f.size || h !== f.sha256) throw 1;
+    return u8;
+  } catch (e) {
+    V = {phase: 'fail', ...more, msg: e === 1 ? '받은 파일이 올바르지 않아요. 잠시 뒤 다시 해 보세요' : '새 버전을 받지 못했어요. 인터넷 연결을 확인하세요'};
+    draw();
+    return null;
+  }
+}
+
+/* ---------------------------------------------------------------- the chip of a new board, one shape for both ways in:
+ * {kind, size ('4MB'...), read(at, len), write(parts, told), restart(), close()}; write compares what is in the flash afterwards */
+async function chipBySerial(port, step) {
+  const E = await import('../esptool-js/bundle.js');
+  step('open');
+  const t = new E.Transport(port, false), jtag = x => new E.UsbJtagSerialReset(x), close = () => t.disconnect().catch(() => {});
+  try {
+    const c = new E.ESPLoader({transport: t, baudrate: 115200, terminal: {clean() {}, writeLine() {}, write() {}}, resetConstructors: {classicReset: jtag, usbJTAGSerialReset: jtag}});
+    step('connect');
+    await c.main('default_reset');
+    return {kind: c.chip.CHIP_NAME, size: await c.detectFlashSize(), close, read: (a, n) => c.readFlash(a, n),
+      write: (parts, told) => c.writeFlash({fileArray: parts, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true, reportProgress: told}),
+      restart: async () => {
+        // a KM Bridge that was sent into download mode by software stays there until this is cleared (RTC_CNTL_OPTION1_REG)
+        if (c.chip.CHIP_NAME === 'ESP32-S3') await c.writeReg(0x6000812C, 0, 1).catch(() => {});
+        await c.after('hard_reset', false).catch(() => {});
+      }};
+  } catch (e) { await close(); throw e; }
+}
+async function chipByDebug(dev, step) {
+  const {S3, md5} = await import('./jtag.js'), {STUB} = await import('./jtag_stub.js');
+  step('open');
+  let d = await openDebug(dev); const close = () => d.j.close();
+  if (d.chip !== 0x120034E5) return {kind: 'ESP32-S3 아님', size: '', close, restart: async () => {}};
+  try {
+    step('connect');
+    const c = new S3(d.j);
+    await c.download(async () => {
+      let back; for (let i = 0; i < 20 && !back; i++) { await sleep(250); back = (await navigator.usb.getDevices()).find(x => x.productId === BLANK); }
+      if (!back) throw new Error('did not come back');
+      return (d = await openDebug(back)).j;
+    });
+    const f = await c.begin(STUB);
+    return {kind: 'ESP32-S3', size: f.size / 2 ** 20 + 'MB', close, read: (a, n) => c.readFlash(a, n), restart: () => c.restart(false),
+      write: async (parts, told) => {
+        for (const [i, p] of parts.entries()) {
+          await c.writeFlash(p.address, p.data, n => told(i, n));
+          if (await c.md5(p.address, p.data.length) !== md5(p.data)) throw new Error('compare ' + p.address.toString(16));
+        }
+      }};
+  } catch (e) { await close(); throw e; }
+}
+
+/* ---------------------------------------------------------------- a new board
+ * The whole image, in two parts: the start of the flash (what makes it a KM Bridge) goes last, so a cable pulled
+ * half way leaves a board that is still "new". A board that already is one keeps its settings (nvs is left alone). */
+const NVS = [0x9000, 0x49000], APP = 0x50000;
+window.install = async () => {
+  let port = fresh.port;
+  const dev = fresh.dev;
+  if (!port && !dev) {
+    try { port = (await navigator.serial.getPorts()).find(p => p.getInfo().usbProductId === BLANK) || await navigator.serial.requestPort(); }
+    catch (e) { V = {phase: 'new', msg: e.name === 'NotFoundError' ? '같은 보드를 골라 주세요. 목록에 없으면 컴퓨터의 Chrome에서 이 페이지를 열어 주세요' : '보드를 열지 못했어요', why: e.name === 'NotFoundError' ? '' : whyText(e)}; return draw(); }
+  }
+  V = {phase: 'busy', msg: '보드 확인 중'}; draw();
+  let c = null, at = 'load';
+  const bad = (msg, why) => { V = {phase: 'fail', first: true, msg, why, again: 'connect()'}; draw(); };
+  try {
+    if (!L) await loadLatest();
+    if (!L) return bad('새 버전을 받지 못했어요. 인터넷 연결을 확인하세요');
+    c = await (dev ? chipByDebug(dev, x => { at = x; }) : chipBySerial(port, x => { at = x; }));
+    board = c.size === '4MB' ? 'zero' : 'devkitc';
+    if (c.kind !== 'ESP32-S3' || (c.size !== '4MB' && c.size !== '16MB')) {
+      await c.restart(); await c.close();
+      return bad(c.kind !== 'ESP32-S3' ? '이 보드(' + c.kind + ')에는 넣을 수 없어요. ESP32-S3 보드가 필요해요' : '메모리가 4MB나 16MB인 보드에만 넣을 수 있어요 (이 보드는 ' + (c.size || '알 수 없음') + ')');
+    }
+    at = 'read';
+    // is it one already? our app, and our layout (written last: without it an install was cut short)
+    const was = await c.read(APP, 0x100), tab = new DataView((await c.read(0x8000, 0x20)).slice().buffer);
+    const mine = String.fromCharCode(...was.subarray(0x50, 0x59)) === 'km_bridge' && tab.getUint16(0, true) === 0x50AA && tab.getUint32(4, true) === NVS[0] && tab.getUint32(8, true) === NVS[1] - NVS[0];
+    const f = board === 'devkitc' ? L.full : L.boards && L.boards[board] && L.boards[board].full;
+    if (!f || !/^[\w.-]+\.bin$/.test(f.file) || !/^[0-9a-f]{64}$/.test(f.sha256)) { await c.close(); return bad('이 보드용 파일이 아직 없어요'); }
+    const all = await getFile(f, {first: true, again: 'connect()'});
+    if (!all) return await c.close();
+    V = {phase: 'send', pct: 0}; draw();
+    at = 'write';
+    const parts = [[NVS[1], all.length], ...(mine ? [] : [NVS]), [0, NVS[0]]].map(([a, b]) => ({address: a, data: all.slice(a, b)}));
+    const total = parts.reduce((n, p) => n + p.data.length, 0), before = i => parts.slice(0, i).reduce((n, p) => n + p.data.length, 0);
+    await c.write(parts, (i, n) => pct(Math.min(99, Math.round((before(i) + n) / total * 100))));
+    at = 'restart';
+    V = {phase: 'busy', msg: 'KM Bridge로 켜는 중'}; draw();
+    await c.restart();
+    await c.close();
+    // KM Bridge has its own USB port: the chip's own one goes away once it runs
+    const there = async () => how === 'usb' && !fresh.pick ? (await navigator.usb.getDevices()).some(d => d.productId === BLANK)
+      : (await navigator.serial.getPorts()).some(p => p === port);
+    let on = true;
+    for (let i = 0; i < 30 && on; i++) { await sleep(500); on = await there().catch(() => false); }
+    V = {phase: 'in', replug: on}; draw();
+  } catch (e) {
+    if (c) await c.close();
+    note(at + ': ' + (e.name || '') + ' ' + (e.message || e));
+    bad(at === 'open' ? '보드를 열지 못했어요. 다른 창이나 프로그램이 쓰고 있으면 닫아 주세요'
+      : at === 'connect' ? '보드가 대답하지 않아요. BOOT 버튼을 누른 채 선을 다시 꽂고 해 보세요'
+      : at === 'load' ? '설치 도구를 받지 못했어요. 인터넷 연결을 확인하세요' : '넣는 중에 끊겼어요. 선을 뽑았다가 다시 꽂고 해 보세요', whyText(e));
+  }
+};
+
+window.update = async () => {
+  const f = F();
+  if (!f) return;
+  const u8 = await getFile(f);
+  if (!u8) return;
+  V = {phase: 'send', pct: 0}; draw();
+  let r;
+  try {
+    if (!link || link.dead) { link = await openLink(false); if (!await hello()) throw new Error('link'); }
+    const v = await say('fw v', 1500);
+    r = await say('fw b ' + u8.length, 5000);
+    for (let at = 0; r.ok && at < u8.length;) {
+      let bin = '';
+      for (let i = at, e = Math.min(at + v.max, u8.length); i < e; i++) bin += String.fromCharCode(u8[i]);
+      r = await say('fw d ' + at + ' ' + btoa(bin), 8000);
+      if (r.ok && !(r.at > at)) r = {ok: false, err: 'seq'};
+      if (r.ok) { at = r.at; pct(Math.round(at / u8.length * 100)); }
+    }
+    if (r.ok) r = await say('fw e', 20000);
+  } catch (e) {
+    V = {phase: 'fail', msg: '보내는 중에 연결이 끊겼어요. 선을 확인하고 보드를 다시 연결하세요', again: 'connect()'};
+    return draw();
+  }
+  if (!r.ok) { V = {phase: 'fail', msg: WHY[r.err] || '보드가 파일을 받지 못했어요'}; return draw(); }
+
+  /* The board restarts into the new version. It keeps it once it has answered
+   * here (or has run for 30 s); until then a power cut sends it back to the old one. */
+  const want = r.ver, t0 = Date.now(), until = t0 + 45000;
+  V = {phase: 'restart', left: 45}; draw();
+  link.close(); link = null;
+  const tick = setInterval(() => { const e = $('left'); if (e) e.textContent = Math.max(0, Math.round((until - Date.now()) / 1000)); }, 500);
+  let seen = '';
+  await sleep(6000);
+  while (Date.now() < until && !seen) {
+    try {
+      link = await openLink(false);
+      if (await hello()) seen = cur; else { link.close(); link = null; }
+    } catch (e) { link = null; }
+    if (!seen) await sleep(1500);
+  }
+  clearInterval(tick);
+  V = seen && seen !== want ? {phase: 'back', seen} : {phase: 'done', seen};
+  draw();
+};
+
+draw();
+const first = loadLatest();
+$('build').textContent = 'p' + BUILD;
+/* A browser shows a board to a page only after the person has picked it once; from then on it is recognised by itself. */
+if (HOW) {
+  const io = HOW === 'usb' ? navigator.usb : navigator.serial, auto = () => { if (V.phase === 'start') connect('', true); };
+  io.addEventListener('connect', () => setTimeout(auto, 600));
+  io.addEventListener('disconnect', () => {
+    if (V.phase !== 'new' && !(link && V.phase === 'ready')) return;
+    link = null; V = {phase: 'start', msg: '선이 빠졌어요. 다시 꽂으면 이어서 해요'}; draw();
+  });
+  first.then(auto);
+}
+</script>
+</body>
+</html>

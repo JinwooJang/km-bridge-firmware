@@ -1,0 +1,44 @@
+<title>타자 불꽃놀이</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#0b1030}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#n{position:absolute;right:16px;top:12px;color:#fff;opacity:.75;font:700 17px/1.4 system-ui,"Malgun Gothic",sans-serif;font-variant-numeric:tabular-nums}</style>
+<canvas id="c"></canvas><div id="n"></div>
+<script>
+/* Asks only for "a key was struck", never which one. The number of all fireworks so far is kept with KM.save(). */
+const cv = document.getElementById('c'), g = cv.getContext('2d'), R = (a, b) => a + Math.random() * (b - a);
+const COL = ['#ffd65a', '#6f9bff', '#35d6a0', '#ff86ad', '#b296ff', '#ffa23a', '#ffffff'];
+let W, H, D, up = [], bits = [], all = 0, dirty = false, ac = null, noise, mx = .5, last = performance.now();
+function size() { D = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * D; cv.height = H * D; }
+addEventListener('resize', size); size();
+const count = () => { document.getElementById('n').textContent = all.toLocaleString('ko-KR') + '발'; };
+KM.ready.then(() => { all = (KM.saved && KM.saved.all) || 0; count(); });
+setInterval(() => { if (dirty) { dirty = false; KM.save({all}); } }, 3000);
+function bang(v) {
+  if (!ac) return; const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain();
+  s.buffer = noise; f.type = 'lowpass'; f.frequency.setValueAtTime(R(700, 1300), t); f.frequency.exponentialRampToValueAtTime(90, t + .5);
+  a.gain.setValueAtTime(v, t); a.gain.exponentialRampToValueAtTime(.001, t + .6); s.connect(f); f.connect(a); a.connect(ac.destination); s.start(t); s.stop(t + .65);
+}
+addEventListener('pointerdown', () => {
+  if (ac) return; ac = new AudioContext(); noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const b = noise.getChannelData(0); for (let i = 0; i < b.length; i++) b[i] = Math.random() * 2 - 1;
+});
+function shoot(big) {
+  if (up.length > 40) return; all++; dirty = true; count();
+  const x = R(.1, .9) * W, y = R(.12, .5) * H; up.push({x, y: H, x0: x, ty: y, t: performance.now(), ms: R(420, 620), big, c: COL[Math.random() * COL.length | 0]});
+}
+function burst(x, y, c, big) {
+  const n = big ? 120 : 54, v = big ? 330 : 210, ring = Math.random() < .3;
+  for (let i = 0; i < n; i++) { const a = Math.PI * 2 * i / n + R(-.05, .05), s = ring ? v * .8 : v * Math.sqrt(Math.random()); bits.push({x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: R(.8, 1.6), c: Math.random() < .2 ? '#fff' : c}); }
+  if (bits.length > 3000) bits.splice(0, bits.length - 3000);
+  bang(big ? .8 : .35);
+}
+KM.on('tap', k => { if (k.kind === 'enter') shoot(true); else shoot(false); });
+KM.on('mouse', m => { mx = Math.max(0, Math.min(1, mx + m.dx / 1500)); const y = H * .86; for (let i = 0; i < Math.min(4, Math.abs(m.dx) / 6 + 1); i++) bits.push({x: mx * W + R(-4, 4), y: y + R(-4, 4), vx: R(-40, 40), vy: R(-90, -10), t: 0, life: R(.3, .7), c: '#ffd65a'}); });
+KM.on('click', () => burst(mx * W, H * .8, '#ffa23a', false));
+function frame() {
+  requestAnimationFrame(frame); const t = performance.now(), dt = Math.min(.05, (t - last) / 1000); last = t;
+  g.setTransform(D, 0, 0, D, 0, 0); g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(11,16,48,.24)'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'lighter';
+  up = up.filter(u => { const k = (t - u.t) / u.ms; if (k >= 1) { burst(u.x0, u.ty, u.c, u.big); return false; } const y = H - (H - u.ty) * (1 - (1 - k) ** 2); g.fillStyle = u.c; g.beginPath(); g.arc(u.x0 + Math.sin(k * 9) * 2, y, u.big ? 3.6 : 2.4, 0, 7); g.fill(); return true; });
+  bits = bits.filter(b => { b.t += dt; if (b.t > b.life) return false; b.vx *= 1 - 1.6 * dt; b.vy = b.vy * (1 - 1.6 * dt) + 110 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.max(0, 1 - b.t / b.life); g.fillStyle = b.c; g.fillRect(b.x - 1.4, b.y - 1.4, 2.8, 2.8); return true; });
+  g.globalAlpha = 1;
+}
+frame();
+</script>

@@ -5,6 +5,8 @@
  *   - Chrome / Edge on a computer: Web Serial, the same questions as text lines.
  *   - The page as the board itself serves it (192.168.7.1/flow, tools/pack_web.py): a WebSocket back to the board.
  *     No internet and no permission needed.
+ * From 1.5.0 the board lets a web page in only after a press of its button (gate.js draws that); the page keeps a key to
+ * come back with, and what it asks for carries the number it got that time (main/flow.h).
  * What comes back stays in this page: its security policy (connect-src 'none', on the board only the board) lets it send nothing.
  */
 'use strict';
@@ -27,24 +29,29 @@ window.KMLink = (() => {
     const turn = serial1();
     let id = Math.floor(Math.random() * 60000);
     const L = {kind: 'usb', dead: false, dev, close: () => { L.dead = true; return dev.close().catch(() => {}); }};
+    const get = async (request, value, index, n) => {
+      const a = await dev.controlTransferIn({requestType: 'vendor', recipient: 'device', request, value, index}, n);
+      if (a.status !== 'ok') { if (L.ask) L.dead = true; throw new Error(request + ' ' + a.status); }      // the number counts no more
+      return new Uint8Array(a.data.buffer, a.data.byteOffset, a.data.byteLength);
+    };
     L.line = (text, ms = 1500) => turn(async () => {
-      id = id % 65000 + 1;
+      text = L.sign(text); id = id % 65000 + 1;
       const o = await dev.controlTransferOut(setup(0x4B, id), enc.encode(text));
       if (o.status !== 'ok') { const e = new Error('refused'); e.old = true; throw e; }
       for (const until = Date.now() + ms; Date.now() < until; await sleep(2)) {
         const a = await dev.controlTransferIn(setup(0x4C, id), 255);
         if (a.status !== 'ok') throw new Error('answer ' + a.status);
-        if (a.data && a.data.byteLength > 1 && a.data.getUint8(0) === 1)
-          return JSON.parse(dec.decode(new Uint8Array(a.data.buffer, a.data.byteOffset + 1, a.data.byteLength - 1)).trim());
+        if (!a.data || a.data.byteLength < 2 || a.data.getUint8(0) !== 1) continue;
+        const j = JSON.parse(dec.decode(new Uint8Array(a.data.buffer, a.data.byteOffset + 1, a.data.byteLength - 1)).trim());
+        if (!j.long) return L.told(j);
+        const all = new Uint8Array(j.long);
+        for (let at = 0; at < all.length;) { const part = await get(0x4F, at, L.num, Math.min(2048, all.length - at)); if (!part.length) throw new Error('short'); all.set(part, at); at += part.length; }
+        return JSON.parse(dec.decode(all));
       }
       throw new Error('no answer');
     });
-    L.feed = (from, hide) => turn(async () => {
-      const a = await dev.controlTransferIn(setup(hide ? 0x4E : 0x4D, from), 255);
-      if (a.status !== 'ok') throw new Error('feed ' + a.status);
-      return new Uint8Array(a.data.buffer, a.data.byteOffset, a.data.byteLength);
-    });
-    return L;
+    L.feed = (from, hide) => turn(() => L.ask ? get(hide ? 0x51 : 0x50, from, L.num, 255) : get(hide ? 0x4E : 0x4D, from, KEY, 255));
+    return signed(L);
   }
 
   async function com(port) {
@@ -82,8 +89,8 @@ window.KMLink = (() => {
     L.line = (text, ms = 1500) => turn(() => new Promise((ok, no) => {
       if (L.dead) return no(new Error('gone'));
       const t = setTimeout(() => { waiter = null; no(new Error('no answer')); }, ms);
-      waiter = j => { clearTimeout(t); j ? ok(j) : no(new Error('gone')); };
-      writer.write(enc.encode(text + '\n')).catch(e => { clearTimeout(t); waiter = null; no(e); });
+      waiter = j => { clearTimeout(t); j ? ok(L.told(j)) : no(new Error('gone')); };
+      writer.write(enc.encode(L.sign(text) + '\n')).catch(e => { clearTimeout(t); waiter = null; no(e); });
     }));
     L.feed = async (from, hide) => {
       const r = await L.line('fw f ' + from + ' ' + (hide ? 1 : 0));
@@ -92,7 +99,35 @@ window.KMLink = (() => {
       for (let i = 0; i < u.length; i++) u[i] = parseInt(r.h.substr(2 * i, 2), 16);
       return u;
     };
+    return signed(L);
+  }
+
+  /* a board from 1.5.0: every line carries the number, except asking to be let in and sending a firmware */
+  function signed(L) {
+    L.ask = false; L.num = 0;
+    L.sign = t => L.num && !/^fw ([vbex]\b|d \d+ )/.test(t) ? 'fw @' + L.num.toString(16).padStart(4, '0') + t.slice(2) : t;
+    L.told = j => { if (L.num && j.ok === false && j.err === 'key') L.dead = true; return j; };       // unplugged meanwhile, or forgotten: open again
     return L;
+  }
+  const KEYS = 'flow.keys';
+  const keys = () => { try { return JSON.parse(localStorage.getItem(KEYS)) || []; } catch (e) { return []; } };
+  async function enter(L, pick) {
+    let v = null;
+    for (let k = 0; k < 2 && !v; k++) v = await L.line('fw v', 2000).catch(e => { if (e.old) return {}; if (k) throw e; return null; });
+    L.v = v;
+    if (!v.ask) return L;                                     // before 1.5.0: whoever is on the cable is in
+    L.ask = true;
+    const take = r => { L.num = parseInt(r.s, 16); return L; };
+    for (const k of keys()) { const r = await L.line('fw k ' + k); if (r.ok && r.s) return take(r); }
+    if (pick && window.KMGate) {
+      const r = await KMGate.ask(L);
+      if (r && r.key) {
+        try { localStorage.setItem(KEYS, JSON.stringify([r.key].concat(keys()).slice(0, 4))); } catch (e) {}
+        return take(r);
+      }
+    }
+    await L.close();
+    return null;
   }
 
   function net() {
@@ -124,12 +159,12 @@ window.KMLink = (() => {
     if (how === 'usb') {
       const dev = pick ? await navigator.usb.requestDevice({filters: [{vendorId: VID}]})
         : (await navigator.usb.getDevices()).find(d => d.vendorId === VID);
-      return dev ? usb(dev).catch(async e => { try { await dev.close(); } catch (e2) {} throw e; }) : null;
+      return dev ? usb(dev).then(L => enter(L, pick).catch(async e => { await L.close(); throw e; })).catch(async e => { try { await dev.close(); } catch (e2) {} throw e; }) : null;
     }
     if (how === 'serial') {
       const port = pick ? await navigator.serial.requestPort({filters: [{usbVendorId: VID}]})
         : (await navigator.serial.getPorts()).find(p => p.getInfo().usbVendorId === VID);
-      return port ? com(port) : null;
+      return port ? com(port).then(L => enter(L, pick).catch(async e => { await L.close(); throw e; })) : null;
     }
     return null;
   }

@@ -1,23 +1,23 @@
 {
-  "version": "1.4.25",
-  "file": "km-bridge-update-1.4.25.bin",
-  "size": 1852672,
-  "sha256": "d284a65aebe8427a2d2d3f8428cadd47a1ca0da1fad0386289891cccc66743a4",
-  "notes": "휴대폰이 돌아왔을 때 윈도우 PC가 시계 화면에 머무르던 문제 수정",
+  "version": "1.5.0",
+  "file": "km-bridge-update-1.5.0.bin",
+  "size": 1880184,
+  "sha256": "c735138b7c813d17505dd470331d679f87c1c64a12c81a3489981ced9447838a",
+  "notes": "인터넷 웹페이지에서도 설정과 재미있는 기능을 쓸 수 있어요. 처음 한 번 화면의 숫자를 보드에 연결된 키보드로 치면 돼요.",
   "full": {
-    "file": "km-bridge-1.4.25.bin",
-    "size": 2180352,
-    "sha256": "1955661e3fcab1696e7d61ffdc6f46c9655adb17a278d0800a1a881ca258a2d9"
+    "file": "km-bridge-1.5.0.bin",
+    "size": 2207864,
+    "sha256": "d6e67989bfcf34cd3adbad9870d6d38ef6228fe0d2b6754c8003c66276ff6eff"
   },
   "boards": {
     "zero": {
-      "file": "km-bridge-zero-update-1.4.25.bin",
-      "size": 1848960,
-      "sha256": "c8e77a95d39e8d49961d354ac5612ffc384d47ad588b3160b95d98d35f6ecc20",
+      "file": "km-bridge-zero-update-1.5.0.bin",
+      "size": 1876472,
+      "sha256": "8726aafa6f1e7fb90f4f5ba14844bdca2dff6b97912553d038d7e29843a21a5f",
       "full": {
-        "file": "km-bridge-zero-1.4.25.bin",
-        "size": 2176640,
-        "sha256": "a7e3545e8cf3431b0f3d40595e1e65d93857e9230f787ac23054a50b4b4ce6b5"
+        "file": "km-bridge-zero-1.5.0.bin",
+        "size": 2204152,
+        "sha256": "69a11e7b5afd837c0aa1d0957097e6727499488446cf142600dec343744f1da8"
       }
     }
   }

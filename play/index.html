@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src data: blob:; connect-src 'self' data: blob:; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<title>재미있는 기능</title>
+<style>
+:root{--bg:#f3f4f7;--card:#fff;--text:#101217;--sub:#646b78;--soft:#f0f2f5;--line:#e3e6ec;--c0:#2d6bff;--ok:#10a55a;--warn:#b86e00;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0b0c0f;--card:#17191e;--text:#f2f3f5;--sub:#99a0ad;--soft:#22252c;--line:#2b2f38;--c0:#5a8dff;--ok:#2fc46e;--warn:#f0a43a}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:400 15px/1.5 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}button:focus-visible{outline:3px solid var(--c0);outline-offset:1px}
+svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#bar{flex:none;display:flex;align-items:center;gap:4px;height:calc(52px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0;background:#14161c;color:#fff}
+#bar button{height:44px;min-width:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;font-weight:650;font-size:14px}
+#bar svg{width:22px;height:22px}#bar .n{flex:1;min-width:0;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#bar .n small{font-weight:500;color:#a2a9b8;margin-left:7px;font-size:12.5px}
+#bGo{background:#2d6bff}#bar .on{color:#5fe39b;font-size:13px;padding:0 8px;display:flex;gap:6px;align-items:center}#bar .on i{width:8px;height:8px;border-radius:50%;background:#35d67f}
+#st{flex:1;min-height:0;position:relative}#st iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+#cover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;background:var(--bg)}#cover.over{background:rgba(10,12,18,.6)}#cover[hidden]{display:none}
+.card{margin:auto;width:min(400px,100%);background:var(--card);border-radius:24px;padding:20px;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,.14)}
+.card>img{display:block;width:100%;aspect-ratio:2;object-fit:cover;border-radius:16px;margin-bottom:12px;background:var(--soft)}
+h1{font-size:21px;line-height:1.3;margin:0}.by{color:var(--sub);font-size:13.5px;margin:2px 0 14px}
+.w{display:flex;align-items:center;gap:12px;text-align:left;padding:9px 2px;border-top:1px solid var(--line)}.w svg{width:24px;height:24px;flex:none;color:var(--c0)}.w small{display:block;color:var(--sub);font-size:12.5px}.w.hot svg,.w.hot small{color:var(--warn)}
+.safe{margin:12px 0 0;padding:10px 12px;border-radius:14px;background:var(--soft);font-size:13px;color:var(--sub)}
+.btn{display:block;width:100%;min-height:50px;border-radius:16px;font-weight:700;margin-top:10px;background:var(--soft)}.btn.pri{background:var(--c0);color:#fff}
+.big{font-size:64px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--c0)}
+ul{margin:10px 0 0;padding:0 0 0 18px;text-align:left;font-size:14px}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);max-width:92%;background:#1d1f24;color:#fff;padding:10px 16px;border-radius:14px;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:3}#toast.on{opacity:1}
+#err{position:absolute;left:0;right:0;bottom:0;max-height:30%;overflow:auto;margin:0;padding:8px 12px;background:#3a1216;color:#ffc9cc;font:12px/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;z-index:2}#err:empty{display:none}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="st"><div id="cover"></div><div id="toast" role="status"></div><pre id="err"></pre></div>
+<input type="file" id="pick" multiple hidden>
+<script src="../flow/link.js"></script>
+<script src="../flow/gate.js"></script>
+<script src="box.js"></script>
+<script>
+/* Runs a page made by somebody else in the closed box (box.js) and stands between it and the board: what the person did
+ * not say yes to is not even asked from the board. ?a=<id>: one of ../apps; ?try: files of this device, to test one's own. */
+(function(){
+'use strict';
+const $=s=>document.querySelector(s),now=()=>performance.now(),sleep=KMLink.sleep,Q=new URLSearchParams(location.search),MINE=Q.has('try'),ID=(/^[a-z0-9][a-z0-9-]{1,30}$/.exec(Q.get('a')||'')||[''])[0];
+const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}},wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}};
+const svg=p=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>';
+const IC={back:'<path d="M15 5l-7 7 7 7"/>',full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',plug:'<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/>',file:'<path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2z"/>',
+ taps:'<rect x="3" y="7" width="18" height="11" rx="2"/><path d="M7 11h.01M12 11h.01M17 11h.01M8 15h8"/>',keys:'<path d="M5 19L11 5l6 14M7.500 14h7M20 9v10"/>',mouse:'<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/>',devices:'<rect x="3" y="5" width="13" height="10" rx="2"/><path d="M7 19h5"/><rect x="17" y="9" width="5" height="10" rx="1.500"/>',switch:'<path d="M4 8h14l-3-3M20 16H6l3 3"/>',draw:'<path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3"/>'};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e;};
+const btn=(t,pri,fn)=>{const b=el('button','btn'+(pri?' pri':''),t);b.onclick=fn;return b;};
+function cover(list,over){const c=$('#cover');c.className=over?'over':'';c.hidden=!list;c.textContent='';if(list){const k=el('div','card');k.append(...list.filter(Boolean));c.append(k);}}
+let tt;function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('on'),3200);}
+const note=t=>{if(MINE)$('#err').textContent=($('#err').textContent+t+'\n').slice(-3000);};
+
+let app=null,html='',files={},frame=null,can={},LV=null,busy=false,D=[],act=-1,job=null;
+function bar(){
+ const e=$('#bar');e.textContent='';
+ const b=(id,ic,t,fn)=>{const x=el('button');x.id=id;x.innerHTML=svg(IC[ic]);if(t.length>2)x.append(t);else x.setAttribute('aria-label',t);x.title=t;x.onclick=fn;e.append(x);return x;};
+ b('bBack','back','뒤',()=>{location.href=MINE?'../make/':'../#fun';});
+ const n=el('div','n',app?app.name:'');if(app)n.append(el('small','',app.by));e.append(n);
+ if(!frame){if(MINE)b('bFile','file','파일 고르기',()=>$('#pick').click());return;}
+ if(LV){const s=el('span','on');s.append(el('i'),'연결됨');e.append(s);}else if(KMLink.how)b('bGo','plug',busy?'연결 중':'보드 연결',()=>connect(true));
+ if(!document.fullscreenElement&&document.documentElement.requestFullscreen)b('bFull','full','크게',()=>$('#st').requestFullscreen().catch(()=>{}));
+}
+document.addEventListener('fullscreenchange',bar);
+
+/* ---- saying yes ---- */
+const okKey=()=>ID+':'+app.wants.slice().sort().join(',');
+function consent(){
+ const w=app.wants.map(k=>{const r=el('div','w'+(KMBox.WANTS[k][2]?' hot':'')),t=el('div','',KMBox.WANTS[k][0]);r.innerHTML=svg(IC[k]);if(KMBox.WANTS[k][1])t.append(el('small','',KMBox.WANTS[k][1]));r.append(t);return r;});
+ let art=null;if(app.art){art=el('img');art.alt='';art.src=files[app.art]?URL.createObjectURL(new Blob([files[app.art].data],{type:files[app.art].type})):'../apps/'+ID+'/'+app.art;}
+ cover([art,el('h1','',app.name),el('p','by',app.say+' · '+app.by),...w,el('div','safe','인터넷으로 아무것도 보낼 수 없고, PIN과 설정은 만질 수 없는 칸에서 열려요'),btn('시작',true,()=>{if(!MINE){const a=rd('play.ok',[]);if(!a.includes(okKey()))wr('play.ok',a.concat(okKey()).slice(-200));}run();}),btn('그만두기',false,()=>{location.href=MINE?'../make/':'../#fun';})]);
+}
+/* ---- the box ---- */
+function run(){
+ can={};app.wants.forEach(k=>{can[k]=true;});cover(null);$('#err').textContent='';
+ if(frame)frame.remove();
+ frame=el('iframe');frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('allow','autoplay');frame.title=app.name;frame.srcdoc=KMBox.doc(html);$('#st').prepend(frame);frame.focus();
+ bar();if(!LV)connect(false);
+}
+const send=m=>{if(frame&&frame.contentWindow)frame.contentWindow.postMessage(Object.assign({km:1},m),'*');};
+const DEMO=[{slot:0,name:'PC',kind:'pc',on:true},{slot:1,name:'맥북',kind:'mac',on:true},{slot:2,name:'폰',kind:'phone',on:true}];
+const state=()=>{const see=can.devices||can.switch,l=!see?[]:LV?D:DEMO;return {board:!!LV,can,devices:l.map(d=>({slot:d.slot,name:d.name,kind:d.kind,on:d.on})),active:!see?-1:LV?act:Math.max(0,demoAt)};};
+let demoAt=0,calls=0;
+addEventListener('message',async e=>{
+ const m=e.data;if(!frame||e.source!==frame.contentWindow||!m||m.km!==1)return;
+ if(m.a==='hello')return send({a:'init',files:Object.fromEntries((app.files||[]).filter(f=>files[f]).map(f=>[f,files[f]])),state:Object.assign(state(),{saved:MINE?rd('app.try',null):rd('app.'+ID,null)})});
+ if(m.a==='error')return note(String(m.text).slice(0,300));
+ if(typeof m.id!=='number')return;
+ if(calls>20)return send({a:'re',id:m.id,err:'too many'});
+ calls++;let v=true,err='';
+ try{
+  if(m.a==='save'){if(typeof m.v!=='string'||m.v.length>65536||!wr(MINE?'app.try':'app.'+ID,JSON.parse(m.v)))throw new Error('too big');}
+  else if(m.a==='switch'){if(!can.switch)throw new Error('not allowed');v=await toDev(m.v);}
+  else if(m.a==='draw'){if(!can.draw)throw new Error('not allowed');v=await draw(m.v);}
+  else if(m.a==='stop'){if(job)job.stop=true;}
+  else throw new Error('unknown');
+ }catch(x){err=String(x&&x.message||x).slice(0,80);}
+ calls--;send({a:'re',id:m.id,v,err});
+});
+async function toDev(s){
+ if(!Number.isInteger(s)||s<0||s>7)throw new Error('slot');
+ if(!LV){if(!DEMO[s])throw new Error('slot');demoAt=s;send({a:'state',state:state()});return true;}
+ const r=await LV.link.line('fw s '+s);if(!r.ok)throw new Error(r.err||'no');return true;
+}
+
+/* ---- drawing with the mouse of the PC: the person says yes to every one, and the board stops as soon as they touch the mouse ---- */
+function way(lines,size){
+ const by=[],R=Math.max(20,Math.min(600,+size||200));let cx=0,cy=0,n=0;
+ const go=(x,y)=>{const dx=x-cx,dy=y-cy,k=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/120);for(let i=1;i<=k;i++)by.push(Math.round(dx*i/k)-Math.round(dx*(i-1)/k)&255,Math.round(dy*i/k)-Math.round(dy*(i-1)/k)&255);cx=x;cy=y;};
+ const at=p=>{const x=+p[0],y=+p[1];if(!(Math.abs(x)<=1&&Math.abs(y)<=1))throw new Error('points: -1..1');return [Math.round(x*R/2),Math.round(y*R/2)];};
+ if(!Array.isArray(lines)||!lines.length||lines.length>400)throw new Error('lines');
+ by.push(128,3,128,18);
+ for(const l of lines){if(!Array.isArray(l)||l.length<2||(n+=l.length)>6000)throw new Error('points');const p=l.map(at);go(...p[0]);by.push(128,1);p.slice(1).forEach(q=>go(...q));by.push(128,0);}
+ go(0,0);return by;
+}
+const hex=a=>a.map(b=>b.toString(16).padStart(2,'0')).join('');
+async function draw(v){
+ const by=way(v&&v.lines,v&&v.size);if(job)throw new Error('busy');
+ const j=job={stop:false},dev=LV?D.find(d=>d.slot===act):DEMO[demoAt],name=dev?dev.name:'PC';
+ try{
+  const go=await new Promise(ok=>cover([el('h1','',name+'에 그릴까요?'),el('p','by',name+'의 마우스가 저절로 움직이고 눌려요. 그림판처럼 빈 곳에 마우스를 올려 두세요'),btn('그리기',true,()=>ok(true)),btn('취소',false,()=>ok(false))],true));
+  if(!go)throw new Error('no');
+  for(let s=3;s>0&&!j.stop;s--){cover([el('div','big',s),el('p','by','마우스를 건드리면 멈춰요'),btn('멈추기',false,()=>{j.stop=true;})],true);await sleep(1000);}
+  if(!LV){cover(null);if(j.stop)throw new Error('stopped');await sleep(Math.min(4000,by.length));return true;}
+  const l=LV.link,slot=act;let r=await l.line('fw p x');
+  cover([el('h1','','그리는 중'),el('p','by','마우스를 건드리면 멈춰요'),btn('멈추기',false,()=>{j.stop=true;})],true);
+  let took=0;
+  while(LV&&!l.dead){
+   if(j.stop){await l.line('fw p x');throw new Error('stopped');}
+   if(took<by.length&&r.free>=8){const n=Math.min((by.length-took)>>1,120,r.free-4);r=await l.line('fw p '+slot+'a'+hex(by.slice(took,took+2*n)));if(r.took<0)throw new Error('not now');took+=2*(r.took||0);}else r=await l.line('fw p');
+   if(!r.ok)throw new Error('board');if(r.st===2)throw new Error('stopped');if(took>=by.length&&r.st===0)return true;
+   await sleep(took<by.length?16:80);
+  }
+  throw new Error('gone');
+ }finally{job=null;cover(null);if(frame)frame.focus();}
+}
+
+/* ---- the board ---- */
+const PLOS={PC:1,Mac:2,'휴대폰':3,iPhone:4},PLAIN=/^(PC|Mac|휴대폰|iPhone)( \d+)?$/;
+async function askDev(link,slot){const r=await link.line('fw n '+slot);if(!r.ok||!r.used)return null;const raw=r.name||'',nm=raw.trim(),peer=(r.peer||'').trim(),m=PLAIN.exec(nm),os=r.os||(m?PLOS[m[1]]:0);return {slot,on:!!r.on,kind:os===2?'mac':os>2?'phone':'pc',name:(!nm||m&&raw[0]!==' ')&&peer?peer:nm||'PC'};}
+async function connect(pick){
+ if(busy||LV||!frame)return;busy=true;bar();let link=null;
+ try{
+  link=await KMLink.open(pick);
+  if(link&&!link.ask){link.close();link=null;if(pick)cover([el('h1','','보드를 먼저 업데이트해 주세요'),btn('업데이트',true,()=>{location.href='../update/';}),btn('닫기',false,()=>cover(null))],true);}
+  if(link){
+   if(can.keys)await link.line('fw k open');
+   const l={link,from:0,ms:null,scan:0},list=[];
+   if(can.devices||can.switch||can.draw)for(let s=0;s<8;s++){const d=await askDev(link,s);if(d)list.push(d);}
+   const h=KMLink.parse(await link.feed(0,!can.keys));if(h){l.from=h.next;act=h.active;}
+   D=list;LV=l;send({a:'state',state:state()});loop(l);
+  }
+ }catch(e){if(link)link.close();if(pick&&e.name!=='NotFoundError'&&e.name!=='AbortError')toast('보드와 연결하지 못했어요. 선을 다시 꽂고 한 번 더 눌러 주세요');}
+ busy=false;bar();
+}
+const CODE={40:'Enter',41:'Escape',42:'Backspace',43:'Tab',44:'Space',45:'Minus',46:'Equal',47:'BracketLeft',48:'BracketRight',49:'Backslash',51:'Semicolon',52:'Quote',53:'Backquote',54:'Comma',55:'Period',56:'Slash',57:'CapsLock',73:'Insert',74:'Home',75:'PageUp',76:'Delete',77:'End',78:'PageDown',79:'ArrowRight',80:'ArrowLeft',81:'ArrowDown',82:'ArrowUp',84:'NumpadDivide',85:'NumpadMultiply',86:'NumpadSubtract',87:'NumpadAdd',88:'NumpadEnter',98:'Numpad0',99:'NumpadDecimal',0x90:'Lang1',0xE6:'AltRight'},CH={},JA={q:'ㅂ',w:'ㅈ',e:'ㄷ',r:'ㄱ',t:'ㅅ',y:'ㅛ',u:'ㅕ',i:'ㅑ',o:'ㅐ',p:'ㅔ',a:'ㅁ',s:'ㄴ',d:'ㅇ',f:'ㄹ',g:'ㅎ',h:'ㅗ',j:'ㅓ',k:'ㅏ',l:'ㅣ',z:'ㅋ',x:'ㅌ',c:'ㅊ',v:'ㅍ',b:'ㅠ',n:'ㅜ',m:'ㅡ',Q:'ㅃ',W:'ㅉ',E:'ㄸ',R:'ㄲ',T:'ㅆ',O:'ㅒ',P:'ㅖ'};
+'abcdefghijklmnopqrstuvwxyz'.split('').forEach((c,i)=>{CODE[4+i]='Key'+c.toUpperCase();CH[4+i]=[c,c.toUpperCase()];});
+'1234567890'.split('').forEach((c,i)=>{CODE[30+i]='Digit'+c;CH[30+i]=[c,'!@#$%^&*()'[i]];if(i<9){CODE[89+i]='Numpad'+c;CH[89+i]=[c,c];}});
+for(let i=0;i<12;i++)CODE[58+i]='F'+(i+1);
+[[44,' ',' '],[45,'-','_'],[46,'=','+'],[47,'[','{'],[48,']','}'],[49,'\\','|'],[51,';',':'],[52,"'",'"'],[53,'`','~'],[54,',','<'],[55,'.','>'],[56,'/','?'],[84,'/','/'],[85,'*','*'],[86,'-','-'],[87,'+','+'],[98,'0','0'],[99,'.','.']].forEach(x=>{CH[x[0]]=[x[1],x[2]];});
+function take(l,h){
+ l.from=h.next;const ev=[];
+ if(h.mouse&&can.mouse){const m=h.mouse,o=l.ms||m,by=(a,b)=>((a-b+32768)&65535)-32768,dx=by(m.x,o.x),dy=by(m.y,o.y),w=((m.w-o.w+128)&255)-128;l.ms=m;if(dx||dy||w||m.b!==o.b)ev.push(['mouse',{dx,dy,wheel:w,buttons:m.b}]);}
+ for(const r of h.list){
+  if(r.what===1){
+   if(can.taps||can.keys)ev.push(['tap',{kind:r.key===40||r.key===88?'enter':r.key===42?'back':r.key===44&&can.keys?'space':'key',slot:r.slot}]);
+   if(can.keys){const c=CH[r.key],sh=!!(r.mods&2),caps=!!(r.mods&16),cmd=!!(r.mods&13),ch=c&&!cmd&&!r.hidden?c[(r.key<30&&caps)!==sh?1:0]:'',ko=r.lang===1;ev.push(['key',{code:r.hidden?'':CODE[r.key]||'',char:ch,korean:ko,jamo:ko&&ch&&r.key<30?JA[sh?c[1]:c[0]]||JA[c[0]]:'',hidden:!!r.hidden,shift:sh,ctrl:!!(r.mods&1),alt:!!(r.mods&4),win:!!(r.mods&8),caps,slot:r.slot}]);}
+  }else if(r.what===5&&can.mouse)ev.push(['click',{button:r.key,slot:r.slot}]);
+ }
+ if(ev.length)send({a:'ev',list:ev});
+ if(h.active!==act){act=h.active;send({a:'state',state:state()});}
+}
+async function loop(l){
+ let bad=0,at=now()+1000;
+ while(LV===l&&!l.link.dead){
+  if(document.hidden&&!job){await sleep(250);continue;}
+  try{
+   const h=KMLink.parse(await l.link.feed(l.from,!can.keys));if(!h)throw new Error('answer');take(l,h);bad=0;
+   if((can.devices||can.switch)&&now()>at){at=now()+1000;const s=l.scan;l.scan=(s+1)%8;const d=await askDev(l.link,s),o=D.find(q=>q.slot===s);if(!d!==!o||d&&JSON.stringify(d)!==JSON.stringify(o)){D=D.filter(q=>q.slot!==s).concat(d||[]).sort((a,b)=>a.slot-b.slot);send({a:'state',state:state()});}}
+   await sleep(16);
+  }catch(e){if(++bad>12)break;await sleep(120);}
+ }
+ if(LV===l){LV=null;D=[];l.link.close();send({a:'state',state:state()});bar();}
+}
+KMLink.watch('disconnect',e=>{if(LV&&(!e.device||e.device===LV.link.dev))LV.link.dead=true;});
+KMLink.watch('connect',()=>setTimeout(()=>connect(false),400));
+addEventListener('pagehide',()=>{if(LV)LV.link.close();});
+
+/* ---- where the page comes from ---- */
+const stop=(t,list)=>{const u=list&&el('ul');if(u)list.forEach(x=>u.append(el('li','',x)));cover([el('h1','',t),u,MINE?btn('파일 고르기',true,()=>$('#pick').click()):btn('돌아가기',true,()=>{location.href='../#fun';})]);};
+$('#pick').onchange=async e=>{
+ const all={};for(const f of e.target.files)all[f.name]=f;e.target.value='';
+ if(frame){frame.remove();frame=null;}files={};app=null;html='';
+ let bad;
+ try{
+  if(all['app.json'])app=JSON.parse(await all['app.json'].text());if(all['app.html'])html=await all['app.html'].text();
+  bad=KMBox.wrong(app,html,Object.fromEntries(Object.keys(all).map(k=>[k,all[k].size])));
+  if(!bad.length)for(const n of (app.files||[]).concat(app.art||[]))files[n]={type:KMBox.type(n),data:await all[n].arrayBuffer()};
+ }catch(x){bad=['app.json을 읽을 수 없어요: '+x.message];app=null;}
+ if(bad.length){app=null;bar();return stop('고칠 곳이 있어요',bad);}
+ bar();consent();
+};
+(async function(){
+ bar();
+ if(MINE)return stop('내가 만든 기능 시험하기',['app.json, app.html과 그림·소리 파일을 한꺼번에 고르세요','보드가 없어도 돼요. 이 화면의 키보드와 마우스로 움직여요']);
+ try{
+  const get=async p=>{const r=await fetch('../apps/'+p);if(!r.ok)throw new Error(p);return r;};
+  const a=(await (await fetch('../apps/list.json',{cache:'no-cache'})).json()).find(x=>x.id===ID);if(!a)return stop('없는 기능이에요');
+  const v='?v='+a.sha256.slice(0,12);html=await (await get(ID+'/app.html'+v)).text();
+  if(KMBox.wrong(a,html,null).length)throw new Error('wrong');
+  await Promise.all((a.files||[]).map(async f=>{files[f]={type:KMBox.type(f),data:await (await get(ID+'/'+f+v)).arrayBuffer()};}));
+  app=a;document.title=a.name;bar();
+  if(rd('play.ok',[]).includes(okKey()))run();else consent();
+ }catch(e){stop('불러오지 못했어요',['인터넷 연결을 확인해 주세요']);}
+})();
+})();
+</script>
+</body>
+</html>

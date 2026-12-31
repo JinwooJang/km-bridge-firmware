@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- what is done stays here: this page may load its own files and can send nothing anywhere -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>KM Bridge 마우스 화가</title>
+<meta name="theme-color" content="#e7e9ef">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--c:#6f9bff;--cs:#4b69ad;--bg:#e7e9ef;--paper:#fff;--ink:#14161c;--sub:#566074;--line:#c3c9d6;--key:#fff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+.wv{overflow:hidden auto;scrollbar-width:none}.wv body{height:calc(100vh + 6px);overflow:visible}
+/* a desk seen from above, a pad of paper on it; what can be pressed is a keycap, as on the other pages */
+body{background:radial-gradient(120% 70% at 50% 0,#f3f4f8,var(--bg) 70%) var(--bg);color:var(--ink);font:600 14px/1.4 system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:3px solid #ffb400;outline-offset:2px}
+/* one row, however many devices: the paper keeps its room. What does not fit is reached by a swipe, and the one in use is brought into sight */
+#devs{position:fixed;z-index:3;left:0;right:0;top:0;display:flex;gap:7px;padding:calc(10px + env(safe-area-inset-top)) 14px 3px;overflow:auto hidden;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent);mask:linear-gradient(90deg,transparent,#000 14px,#000 calc(100% - 14px),transparent)}
+#devs::-webkit-scrollbar{display:none}
+.dv:first-child{margin-left:auto}.dv:last-child{margin-right:auto}
+.dv{display:flex;flex:none;align-items:center;gap:6px;height:38px;max-width:46vw;padding:0 12px 0 15px;margin-bottom:3px;border-radius:12px;background:var(--key);color:var(--sub);font-size:13px;box-shadow:inset 5px 0 0 var(--k),0 3px 0 var(--line);transition:background .2s,transform .12s,box-shadow .12s}
+.dv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dv.on{background:var(--k);color:var(--ink);font-weight:800;box-shadow:0 3px 0 var(--ks)}
+.dv.away{opacity:.5}
+.dv:active,#ctl button:active,#card .big:active{transform:translateY(2px)}
+.dv svg,#ctl svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#pp{position:fixed;z-index:1;border-radius:20px;background:var(--paper);box-shadow:0 3px 0 #f4f5f8,0 4px 0 var(--line),0 7px 0 -1px #f4f5f8,0 8px 0 -1px var(--line),0 22px 30px -14px rgba(30,40,70,.35)}
+#pad{position:absolute;inset:0;width:100%;height:100%;border-radius:20px;touch-action:none;cursor:crosshair}
+#cap{position:absolute;left:0;right:0;top:14px;padding:0 16px;text-align:center;color:var(--sub);font-size:13px;pointer-events:none;word-break:keep-all;transition:color .3s}
+#cap.hot{color:#c2410c}
+#hint{position:absolute;left:50%;top:50%;width:min(86%,340px);transform:translate(-50%,-46%);pointer-events:none;transition:opacity .4s;filter:drop-shadow(0 6px 8px rgba(30,40,70,.14))}
+#hint.off{opacity:0}
+#ctl{position:fixed;z-index:3;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;gap:7px;padding:0 8px}
+#ctl button{flex:0 1 64px;min-width:0;height:56px;border-radius:15px;background:var(--key);color:#2a2f3d;box-shadow:0 4px 0 var(--line);display:grid;place-content:center;justify-items:center;gap:3px;font-size:11px;font-weight:700;white-space:nowrap;transition:transform .1s,background .2s}
+#ctl button svg{width:22px;height:22px}
+#ctl button.on{background:var(--c);color:var(--ink);box-shadow:0 4px 0 var(--cs)}
+#ctl button.tap{background:#ffd65a;color:var(--ink);box-shadow:0 4px 0 #d9a520}
+#ctl button.go{flex-basis:80px;background:#2b3040;color:#fff;box-shadow:0 4px 0 #0d0f15}
+.wide #devs{right:80px}.wide #ctl{left:auto;right:calc(10px + env(safe-area-inset-right));top:0;bottom:0;flex-direction:column;padding:0;width:66px}.wide #ctl button{flex:0 0 52px}
+#card{position:fixed;inset:0;z-index:8;display:grid;place-items:center;padding:16px;background:rgba(20,22,28,.5);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#card[hidden]{display:none}
+#card>div{width:min(360px,100%);max-height:100%;overflow:auto;padding:24px 18px 18px;border-radius:26px;background:#fff;color:var(--ink);text-align:center;box-shadow:0 5px 0 var(--line),0 30px 50px -20px rgba(0,0,0,.5)}
+#card h2{margin:0 0 4px;font-size:19px;font-weight:800;word-break:keep-all}#card p{margin:2px 0 12px;color:var(--sub);word-break:keep-all}
+#card .pic{display:block;width:100%;max-width:260px;margin:12px auto 16px}
+#card .big{display:block;width:100%;padding:14px;margin:10px 0 4px;border-radius:15px;background:#2b3040;color:#fff;font-weight:700;font-size:16px;box-shadow:0 4px 0 #0d0f15;transition:transform .1s}
+#card .big.no{background:#eef0f5;color:#2a2f3d;box-shadow:0 4px 0 var(--line)}
+#card .big.x{background:none;color:var(--sub);box-shadow:none;padding:10px;margin:6px 0 -6px;font-size:15px}
+.next{margin:4px 0 12px;padding:12px;border-radius:12px;border:2px dashed #4285f4;color:#4285f4;font-weight:700}
+</style>
+</head>
+<body>
+<div id="devs"></div>
+<div id="pp">
+ <canvas id="pad"></canvas>
+ <svg id="hint" viewBox="0 0 320 210" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <g stroke="#8f97ad" stroke-width="3" fill="#fff"><path d="M228 116v16M200 134h56"/><rect x="150" y="12" width="156" height="104" rx="10"/><rect x="24" y="92" width="76" height="110" rx="14"/></g>
+  <path d="M104 132Q128 96 148 78" stroke="#8f97ad" stroke-width="2.500" stroke-dasharray="1 8"/>
+  <g transform="translate(42 126)"><path id="hp" d="M20 34C-6 14 6-6 20 8C34-6 46 14 20 34Z" pathLength="100" stroke="#14161c" stroke-width="3.500" stroke-dasharray="100" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" values="100;0;0;100" keyTimes="0;.5;.9;1" dur="4.4s" repeatCount="indefinite"/></path>
+   <circle r="7.500" fill="var(--c)" stroke="#fff" stroke-width="2.500"><animateMotion dur="4.4s" repeatCount="indefinite" keyPoints="0;1;1;0" keyTimes="0;.5;.9;1" calcMode="linear" path="M20 34C-6 14 6-6 20 8C34-6 46 14 20 34Z"/></circle></g>
+  <g transform="translate(190 30) scale(1.9)"><path d="M20 34C-6 14 6-6 20 8C34-6 46 14 20 34Z" pathLength="100" stroke="#14161c" stroke-width="2.200" stroke-dasharray="100" stroke-dashoffset="0"><animate attributeName="stroke-dashoffset" values="100;100;0;0;100" keyTimes="0;.06;.56;.9;1" dur="4.4s" repeatCount="indefinite"/></path>
+   <path d="M0 0v11l3-3 2 5 2-1-2-5h4Z" fill="#fff" stroke="#14161c" stroke-width=".9"><animateMotion dur="4.4s" repeatCount="indefinite" keyPoints="0;0;1;1;0" keyTimes="0;.06;.56;.9;1" calcMode="linear" path="M20 34C-6 14 6-6 20 8C34-6 46 14 20 34Z"/></path></g>
+ </svg>
+ <div id="cap"></div>
+</div>
+<div id="ctl"></div>
+<div id="card" role="dialog" aria-modal="true" hidden><div></div></div>
+<script src="../flow/assets.js"></script>
+<script src="../flow/link.js"></script>
+<script src="../flow/gate.js"></script>
+<script>
+/* The pointer of the device in use draws what is drawn here: a finger on this screen, or a pattern. The board walks the
+ * way in steps that are all alike (main/pen.h), so the picture keeps its shape on any computer; this page makes the way,
+ * shows how far the pointer has come, and asks first whether there is something to draw on under the pointer. */
+(function(){
+'use strict';
+const $=s=>document.querySelector(s),A=(window.FLOW_ASSETS||{}).snd||{},NET=KMLink.how==='net',WV=/; wv\)/.test(navigator.userAgent),R=(a,b)=>a+Math.random()*(b-a),now=()=>performance.now(),sleep=KMLink.sleep;
+const rd=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}},wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+const svg=p=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>';
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches,TAU=Math.PI*2,NEED='1.4.26';
+const K=Object.assign({snd:true,size:1},rd('draw.set',{}));const keep=()=>wr('draw.set',K);
+/* the way, as main/pen.h reads it: two bytes a piece; 128 = a command follows */
+const CMD=128,C_UP=0,C_DOWN=1,C_FREE=2,C_EVEN=3,C_STEP=16,ST_BUSY=1,ST_STOP=2,WHY={2:'마우스나 키보드를 건드려서 멈췄어요',3:'다른 기기로 바꿔서 멈췄어요',4:'기기 연결이 끊겨서 멈췄어요',5:'보드가 글을 치느라 멈췄어요'};
+const SZ=[.6,1,1.6],SZN=['작게','보통','크게'];
+
+/* ---- sound ---- */
+let AC=null,OUT,NO,SMP={},scr=null;
+function unlock(){
+ if(!K.snd)return;
+ try{
+  if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();OUT=AC.createGain();OUT.gain.value=.5;OUT.connect(AC.destination);NO=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const b=NO.getChannelData(0);for(let i=0;i<b.length;i++)b[i]=Math.random()*2-1;
+   ['ding','sparkle','pop'].forEach(k=>{SMP[k]=[];(A[k]||[]).forEach(s=>{try{const x=atob(s),u=new Uint8Array(x.length);for(let i=0;i<x.length;i++)u[i]=x.charCodeAt(i);AC.decodeAudioData(u.buffer,m=>SMP[k].push(m),()=>{});}catch(e){}});});}
+  if(AC.state!=='running')AC.resume().then(ctl).catch(()=>{});
+ }catch(e){K.snd=false;}
+}
+const loud=()=>K.snd&&AC&&AC.state==='running';
+function tone(f,at,dur,vol,type,to){if(!loud())return;const t=AC.currentTime+at,o=AC.createOscillator(),g=AC.createGain();o.type=type||'triangle';o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(OUT);o.start(t);o.stop(t+dur+.03);}
+function smp(k,v,rate){if(!loud()||!SMP[k]||!SMP[k].length)return false;const s=AC.createBufferSource(),g=AC.createGain();s.buffer=SMP[k][Math.random()*SMP[k].length|0];s.playbackRate.value=rate||1;g.gain.value=v;s.connect(g);g.connect(OUT);s.start();return true;}
+/* the pen on the paper: a hiss as loud as it is fast */
+function scratch(v){
+ if(!loud()){scr=null;return;}
+ if(!scr){const s=AC.createBufferSource(),b=AC.createBiquadFilter(),g=AC.createGain();s.buffer=NO;s.loop=true;b.type='bandpass';b.frequency.value=2900;b.Q.value=.9;g.gain.value=0;s.connect(b);b.connect(g);g.connect(OUT);s.start();scr={g:g,b:b};}
+ scr.g.gain.setTargetAtTime(Math.min(.16,v),AC.currentTime,.05);scr.b.frequency.setTargetAtTime(2500+9000*Math.min(.16,v),AC.currentTime,.08);
+}
+const PENT=[0,2,4,7,9],note=i=>262*Math.pow(2,(PENT[i%5]+12*(i/5|0))/12);
+
+/* ---- the patterns: lines in a circle of 1, the pointer starts and ends in its middle ---- */
+const polar=(f,span,n)=>{const p=[];for(let i=0;i<=n;i++){const t=span*i/n,r=f(t);p.push([r*Math.cos(t),r*Math.sin(t)]);}return p;};
+const star=(n,k)=>{const p=[];for(let i=0;i<=n;i++){const a=TAU*i*k/n-Math.PI/2;p.push([Math.cos(a),Math.sin(a)]);}return p;};
+const spiro=(a,b,n)=>{const r=a/b,d=r*.92,m=1-r+d,p=[];for(let i=0;i<=n;i++){const t=TAU*a*i/n;p.push([((1-r)*Math.cos(t)+d*Math.cos((1-r)/r*t))/m,((1-r)*Math.sin(t)-d*Math.sin((1-r)/r*t))/m]);}return p;};
+const heart=n=>{const p=[];for(let i=0;i<=n;i++){const t=TAU*i/n+Math.PI;p.push([16*Math.pow(Math.sin(t),3)/17,-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/17-.08]);}return p;};
+function moore(it){
+ let s='LFL+F+LFL';for(let i=0;i<it;i++)s=s.replace(/[LR]/g,c=>c==='L'?'-RF+LFL+FR-':'+LF-RFR-FL+');
+ let x=0,y=0,dx=0,dy=-1;const p=[[0,0]];
+ for(const c of s){if(c==='F'){x+=dx;y+=dy;p.push([x,y]);}else if(c==='+'){const t=dx;dx=-dy;dy=t;}else if(c==='-'){const t=dx;dx=dy;dy=-t;}}
+ const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),x0=(Math.min(...xs)+Math.max(...xs))/2,y0=(Math.min(...ys)+Math.max(...ys))/2,h=Math.max(Math.max(...xs)-x0,Math.max(...ys)-y0)/.8;
+ p.push(p[0].slice());return p.map(q=>[(q[0]-x0)/h,(q[1]-y0)/h]);
+}
+function smooth(pts,closed,seg){
+ const n=pts.length,o=[],P=i=>closed?pts[(i+n)%n]:pts[Math.max(0,Math.min(n-1,i))],f=(a,b,c,d,t)=>.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
+ for(let i=0;i<(closed?n:n-1);i++){const a=P(i-1),b=P(i),c=P(i+1),d=P(i+2);for(let k=0;k<seg;k++){const t=k/seg;o.push([f(a[0],b[0],c[0],d[0],t),f(a[1],b[1],c[1],d[1],t)]);}}
+ o.push(closed?o[0].slice():pts[n-1].slice());return o;
+}
+function catFace(){
+ const m=s=>s.map(p=>[-p[0],p[1]]),eye=smooth([[-.5,-.02],[-.38,-.2],[-.26,-.02]],false,5),w1=[[-.5,.24],[-1,.12]],w2=[[-.5,.36],[-1,.44]],lip=smooth([[-.24,.3],[-.12,.42],[0,.3]],false,5);
+ const s=[smooth([[0,.78],[-.5,.7],[-.84,.36],[-.9,-.05],[-.86,-.5],[-.8,-.9],[-.42,-.62],[0,-.68],[.42,-.62],[.8,-.9],[.86,-.5],[.9,-.05],[.84,.36],[.5,.7]],true,6),
+  eye,m(eye).reverse(),lip.concat([[0,.16],[0,.3]],m(lip).reverse()),m(w1),m(w2),w2.slice().reverse(),w1.slice().reverse()];
+ return s.map(t=>t.map(p=>[p[0]*.9,p[1]*.9]));
+}
+function testPat(){
+ const sq=[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(p=>[p[0]*.7,p[1]*.7]),s=[sq,sq.slice()];
+ for(let i=0;i<16;i++){const a=TAU*i/16;s.push([[0,0],[Math.cos(a),Math.sin(a)],[0,0]]);}
+ const c=polar(()=>.5,TAU,96);s.push(c,c.slice());return s;
+}
+/* n: notes along the way, at: where the first one is (parts of the stretch between two) */
+const PATS={
+ rose5:{f:()=>[polar(t=>Math.sin(5*t),Math.PI,300)],n:5,at:.5},
+ rose7:{f:()=>[polar(t=>Math.sin(7*t),Math.PI,420)],n:7,at:.5},
+ rose8:{f:()=>[polar(t=>Math.sin(4*t),TAU,480)],n:8,at:.5},
+ star5:{f:()=>[star(5,2)],n:5,at:1},star7:{f:()=>[star(7,3)],n:7,at:1},star8:{f:()=>[star(8,3)],n:8,at:1},
+ spiro5:{f:()=>[spiro(2,5,400)],n:5,at:1},spiro8:{f:()=>[spiro(3,8,560)],n:8,at:1},
+ heart:{f:()=>[heart(140)],n:6,at:1},maze:{f:()=>[moore(2)],n:12,at:1},
+ cat:{f:catFace,n:8,at:1},test:{f:testPat,n:8,at:1}
+};
+const DICE=['rose5','rose7','rose8','star5','star7','star8','spiro5','spiro8','heart','maze'];
+/* the way of some lines for the board: Rs steps to the 1 of the pattern. segs: what each piece draws (null: nothing) */
+function build(strokes,Rs,stepN){
+ const by=[],segs=[];let cx=0,cy=0,from=[0,0];
+ const cmd=c=>{by.push(CMD,c);segs.push(null);};
+ const go=(tx,ty,s,a,b)=>{
+  const dx=tx-cx,dy=ty-cy;if(!dx&&!dy)return;
+  const n=Math.ceil(Math.max(Math.abs(dx),Math.abs(dy))/120);
+  for(let k=1;k<=n;k++){const ex=Math.round(dx*k/n)-Math.round(dx*(k-1)/n),ey=Math.round(dy*k/n)-Math.round(dy*(k-1)/n),u=(k-1)/n,v=k/n;
+   by.push(ex&255,ey&255);segs.push({s:s,a:[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u],b:[a[0]+(b[0]-a[0])*v,a[1]+(b[1]-a[1])*v]});}
+  cx=tx;cy=ty;
+ };
+ cmd(C_EVEN);cmd(C_STEP+stepN);
+ strokes.forEach((st,si)=>{
+  go(Math.round(st[0][0]*Rs),Math.round(st[0][1]*Rs),-1,from,st[0]);cmd(C_DOWN);
+  for(let i=1;i<st.length;i++)go(Math.round(st[i][0]*Rs),Math.round(st[i][1]*Rs),si,st[i-1],st[i]);
+  cmd(C_UP);from=st[st.length-1];
+ });
+ go(0,0,-1,from,[0,0]);
+ return {by:by,segs:segs};
+}
+
+/* ---- the paper ---- */
+const cv=$('#pad'),g=cv.getContext('2d'),pp=$('#pp');
+let W=1,H=1,PW=1,PH=1,DPR=1,wide=false;
+function size(){
+ W=innerWidth;H=innerHeight;wide=W>H*1.150;document.body.className=wide?'wide':'tall';
+ const top=$('#devs').offsetHeight+10,bar=wide?0:80+(parseFloat(getComputedStyle($('#ctl')).bottom)||14)-14,side=wide?86:0;
+ const x=12,y=top,w=W-24-side,h=H-top-bar-(wide?20:10);
+ pp.style.left=x+'px';pp.style.top=y+'px';pp.style.width=w+'px';pp.style.height=h+'px';
+ DPR=Math.min(2,devicePixelRatio||1);PW=w;PH=h;cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);
+}
+addEventListener('resize',size);
+const parts=[];
+function spark(x,y,n,col){if(still)return;for(let i=0;i<n;i++){const a=R(0,TAU),v=R(40,190);parts.push({x:x,y:y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,t:now(),life:R(500,1100),c:[col,'#ffb400','#ff6b9a'][i%3],r:R(1.8,3.6)});}}
+function arrow(x,y,a){g.save();g.translate(x,y);g.globalAlpha=a;g.beginPath();g.moveTo(0,0);g.lineTo(0,17);g.lineTo(4.5,12.500);g.lineTo(7.5,19.500);g.lineTo(10.5,18);g.lineTo(7.5,11.500);g.lineTo(13,11.500);g.closePath();g.shadowColor='rgba(20,22,28,.3)';g.shadowBlur=5;g.shadowOffsetY=2;g.fillStyle='#fff';g.fill();g.shadowColor='transparent';g.lineWidth=1.5;g.strokeStyle=INK;g.stroke();g.restore();}
+function line0(pts,from,to){g.beginPath();g.moveTo(pts[from][0],pts[from][1]);for(let i=from+1;i<=to;i++)g.lineTo(pts[i][0],pts[i][1]);}
+function line(pts,from,to){if(to-from<1)return;line0(pts,from,to);g.stroke();}
+let fT=now(),rate=0,lastQ=0,COL='#6f9bff',drawnAt=0;
+const INK='#14161c',FAINT='rgba(20,22,28,.16)';
+/* ink: the colour of the device under it, as a marker would leave, and the line on top */
+function inkLine(col,w,f){g.lineWidth=w*2.6;g.strokeStyle=col;const a=g.globalAlpha;g.globalAlpha=a*.3;f();g.stroke();g.globalAlpha=a;g.lineWidth=w;g.strokeStyle=INK;f();g.stroke();}
+const going=()=>!!run&&(run.phase==='draw'||run.phase==='count');
+function frame(){
+ const t=now(),col=COL;requestAnimationFrame(frame);if(document.hidden)return;
+ if(!T&&!going()&&!parts.length&&!trail.length&&!strokes.length&&!(run&&run.endAt&&t-run.endAt<9500)&&t-drawnAt<250)return;   /* nothing moves: a picture now and then */
+ const dt=Math.min(60,t-fT);fT=t;drawnAt=t;
+ g.setTransform(DPR,0,0,DPR,0,0);g.clearRect(0,0,PW,PH);g.lineCap=g.lineJoin='round';
+ g.fillStyle='rgba(20,22,28,.09)';for(let y=22;y<PH;y+=26)for(let x=(PW%26)/2+13;x<PW;x+=26)g.fillRect(x-1,y-1,2,2);
+ const dq=doneQ();rate+=((dq-lastQ)/Math.max(1,dt)*16-rate)*.18;lastQ=dq;
+ let head=null,ink=false;
+ /* what the finger drew: faint until the pointer has been there */
+ for(let i=strokes.length-1;i>=0;i--){
+  const s=strokes[i];let k=s.cut;if(!s.endAt&&!s.dead){k=0;while(k<s.pts.length&&s.pts[k][2]<=dq)k++;}
+  if(s.end&&!s.endAt&&(k>=s.pts.length||s.dead)){s.endAt=t;s.cut=k;}
+  const a=s.endAt?Math.max(0,1-(t-s.endAt)/(s.dead?900:7000)):1;if(a<=0){strokes.splice(i,1);continue;}
+  g.globalAlpha=a;g.lineWidth=3;g.strokeStyle=FAINT;if(s.dead)g.setLineDash([2,8]);line(s.pts,Math.max(0,k-1),s.pts.length-1);g.setLineDash([]);
+  if(k>1)inkLine(col,3.6,()=>line0(s.pts,0,k-1));g.globalAlpha=1;
+  if(!s.endAt&&k>0&&!head){head=s.pts[k-1];ink=k<s.pts.length;}
+ }
+ /* a pattern */
+ if(run&&run.show){
+  const r=run,d=r.phase==='stop'?r.cut:r.phase==='done'?r.segs.length:r.phase==='count'?0:Math.max(0,dq-r.base),X=p=>r.cx+p[0]*r.R,Y=p=>r.cy+p[1]*r.R;
+  const age=r.endAt?t-r.endAt:0,a=r.phase==='stop'?Math.max(0,1-age/1600):r.phase==='done'?Math.max(.4,1-age/9000):1;
+  if(a<=0){run=null;}else{
+   g.globalAlpha=a*(r.phase==='count'?Math.min(1,(t-r.t0)/500):1);g.lineWidth=2;g.strokeStyle=FAINT;if(r.phase==='stop')g.setLineDash([2,8]);
+   if(r.phase!=='done')r.strokes.forEach(st=>{g.beginPath();st.forEach((p,i)=>i?g.lineTo(X(p),Y(p)):g.moveTo(X(p),Y(p)));g.stroke();});
+   g.setLineDash([]);
+   const flash=r.phase==='done'?Math.max(0,1-age/700):0;
+   let pen=false,hp=null;
+   const way=()=>{g.beginPath();pen=false;hp=null;for(let i=0;i<d&&i<r.segs.length;i++){const s=r.segs[i];if(!s)continue;if(s.s<0){pen=false;hp=s.b;continue;}if(!pen){g.moveTo(X(s.a),Y(s.a));pen=true;}g.lineTo(X(s.b),Y(s.b));hp=s.b;}};
+   if(flash>0){g.shadowColor=col;g.shadowBlur=30*flash;}inkLine(col,3.4+2.5*flash,way);g.shadowBlur=0;g.globalAlpha=1;
+   if(r.phase==='draw'){head=hp?[X(hp),Y(hp)]:[r.cx,r.cy];ink=pen;while(r.ni<r.notes.length&&d>=r.notes[r.ni]){tone(note(r.ni),0,.5,.16);if(hp)spark(X(hp),Y(hp),5,col);r.ni++;}}
+   if(r.phase==='count'){const q=1-(t-r.t0)/r.wait;g.lineWidth=3.5;g.strokeStyle='#ffb400';g.beginPath();g.arc(r.cx,r.cy,14+22*q,-Math.PI/2,-Math.PI/2+TAU*Math.max(0,q));g.stroke();head=[r.cx,r.cy+(still?0:Math.sin((t-r.t0)/90)*5)];}
+  }
+ }
+ /* the phone as a touchpad: a tail behind the finger */
+ for(let i=trail.length-1;i>=0;i--){const p=trail[i],a=1-(t-p[2])/450;if(a<=0){trail.splice(0,i+1);break;}g.fillStyle=col;g.globalAlpha=.45*a;g.beginPath();g.arc(p[0],p[1],2+6*a,0,TAU);g.fill();g.globalAlpha=1;}
+ if(head){if(ink){g.fillStyle=col;g.globalAlpha=.35;g.beginPath();g.arc(head[0],head[1],11,0,TAU);g.fill();g.globalAlpha=1;g.beginPath();g.arc(head[0],head[1],5,0,TAU);g.fill();}arrow(head[0]+2,head[1]+2,1);}
+ for(let i=parts.length-1;i>=0;i--){const p=parts[i],u=(t-p.t)/p.life;if(u>=1){parts.splice(i,1);continue;}p.x+=p.vx*dt/1000;p.y+=p.vy*dt/1000;p.vy+=260*dt/1000;g.globalAlpha=1-u;g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,p.r,0,TAU);g.fill();}
+ g.globalAlpha=1;
+ scratch(ink?Math.min(.16,.03+rate*.02):0);
+ if(mode==='pen'&&!T&&!going()&&t-penAt>30000){mode='pad';ctl();cap();}
+}
+
+/* ---- what is on its way to the board ---- */
+let LV=null,busy=false,act=-1,D=[];
+let P={st:0,why:0,i:0,on:1,me:0,os:1,fast:1,hand:0,free:0,done:0};
+let out=[],qN=0,sentN=0,doneN=0,lastRaw=0,wantX=false;
+let anc=null;                                  /* where on this paper the pointer is: the next line starts from there */
+const doneQ=()=>Math.max(0,qN-(out.length>>1)-Math.max(0,sentN-doneN));
+const push=(a,b)=>{out.push(a&255,b&255);qN++;};
+const stepN=()=>P.fast?2:4,perPx=()=>SZ[K.size]*(P.fast?1:.5);
+function resetAll(){out=[];qN=sentN=doneN=0;wantX=true;anc=null;strokes.forEach(s=>{if(!s.endAt){s.dead=true;s.end=true;}});if(T)T.stroke=null;}
+const hex=a=>a.map(v=>(v<16?'0':'')+v.toString(16)).join('');
+function take(r){
+ const was=P;P=r;doneN+=(r.done-lastRaw)&65535;lastRaw=r.done;
+ if(r.st===ST_STOP&&was.st!==ST_STOP)stopped(r.why);
+ if(r.i!==act)go(r.i);
+ if(r.hand&&!was.hand)anc=null;             /* the person moved the pointer: it is somewhere else now */
+ if(r.on!==was.on||r.me!==was.me||r.fast!==was.fast)cap();
+}
+function halt(){                                 /* what is being drawn stays as far as it came, the rest is not sent */
+ const dq=doneQ();strokes.forEach(s=>{if(!s.endAt&&!s.dead){let k=0;while(k<s.pts.length&&s.pts[k][2]<=dq)k++;s.cut=k;}});
+ if(going()){run.cut=run.phase==='draw'?Math.max(0,dq-run.base):0;run.phase='stop';run.endAt=now();}
+ resetAll();scratch(0);ctl();
+}
+function stopped(why){
+ const drawing=run&&run.phase!=='done'&&run.phase!=='stop'||strokes.some(s=>!s.endAt);
+ if(run&&run.test&&run.phase!=='done'){const cb=run.cb;run=null;halt();if(why>1)checkCard(cb,WHY[why]);return;}
+ halt();if(why===3||why===4)armed=null;
+ if(drawing&&why>1){tone(520,0,.32,.2,'sine',190);if(WHY[why])say(WHY[why],4500);}
+}
+function refused(r){
+ halt();if(r.st===ST_STOP)return;
+ if(r.i!==act)return say(WHY[3],4500);
+ say(r.me?'이 기기 말고 다른 기기를 골라 주세요':!r.on?'꺼져 있는 기기예요':'지금은 그릴 수 없어요',3500);
+}
+const verNum=v=>String(v||'0').split('.').reduce((a,x)=>a*1000+(+x||0),0);
+const PLOS={PC:1,Mac:2,'휴대폰':3,iPhone:4},PLAIN=/^(PC|Mac|휴대폰|iPhone)( \d+)?$/;
+async function askDev(link,slot){const r=await link.line('fw n '+slot);if(!r.ok||!r.used)return null;const raw=r.name||'',nm=raw.trim(),peer=(r.peer||'').trim(),m=PLAIN.exec(nm),os=r.os||(m?PLOS[m[1]]:0);return {slot:slot,on:r.on,os:os,name:(!nm||m&&raw[0]!==' ')&&peer?peer:nm||'PC'};}
+async function connect(pick){
+ if(busy||LV&&!LV.demo)return;busy=true;ctl();let link=null;
+ try{
+  link=await KMLink.open(pick);
+  if(link){
+   let v=null;for(let k=0;k<2&&!v;k++)v=await link.line('fw v',2000).catch(e=>{if(e.old)return {fw:'0'};if(k)throw e;return null;});
+   if(verNum(v.fw)<verNum(NEED)){link.close();if(pick)tell('보드를 먼저 업데이트해 주세요','');}
+   else await begin(link,false);
+  }
+ }catch(e){if(link)link.close();if(pick&&e.name!=='NotFoundError'&&e.name!=='AbortError')tell('보드와 연결하지 못했어요','선을 뽑았다 다시 꽂고 한 번 더 눌러 주세요');}
+ busy=false;ctl();
+}
+async function begin(link,demo){
+ const l={link:link,demo:demo},list=[];
+ for(let s=0;s<8;s++){const d=await askDev(link,s);if(d)list.push(d);}
+ const old=LV;LV=l;if(old)old.link.close();
+ run=null;armed=null;mode='pad';devs(list);act=-1;resetAll();P=Object.assign({},P,{free:0});ctl();cap();loop(l);
+}
+async function loop(l){
+ let bad=0,scan=0,at=0;
+ while(LV===l&&!l.link.dead){
+  if(document.hidden){await sleep(300);continue;}
+  try{
+   let r;
+   if(wantX){wantX=false;r=await l.link.line('fw p x');lastRaw=r.done|0;doneN=sentN=0;}
+   else if(out.length&&P.free>=8&&P.st!==ST_STOP){
+    const n=Math.min(out.length>>1,120,P.free-4);
+    r=await l.link.line('fw p '+P.i+'a'+hex(out.slice(0,2*n)));     /* for the device it was made for only */
+    if(wantX)continue;                          /* stopped meanwhile: that answer is about a way that is gone */
+    if(r.took>0){sentN+=r.took;out.splice(0,2*r.took);}else if(r.took<0)refused(r);
+   }else r=await l.link.line('fw p');
+   if(!r||!r.ok)throw new Error('answer');
+   if(!wantX)take(r);
+   bad=0;
+   if(now()>at){at=now()+1000;const s=scan;scan=(s+1)%8;const d=await askDev(l.link,s),i=D.findIndex(q=>q.slot===s),o=D[i];if(!d!==!o||d&&(d.name!==o.name||d.os!==o.os||d.on!==o.on))devs(D.filter(q=>q.slot!==s).concat(d||[]).sort((a,b)=>a.slot-b.slot));mute();}
+   await sleep(out.length?16:P.st===ST_BUSY||T?70:260);
+  }catch(e){if(++bad>8)break;await sleep(150);}
+ }
+ if(LV===l){LV=null;l.link.close();halt();wantX=false;run=null;armed=null;mode='pad';shutCard();if(!NET)demo();ctl();cap();}
+}
+KMLink.watch('disconnect',e=>{if(LV&&!LV.demo&&(!e.device||e.device===LV.link.dev))LV.link.dead=true;});
+KMLink.watch('connect',()=>setTimeout(()=>connect(false),400));
+/* without a board: the same questions answered here, to try it */
+function demo(){
+ const q=[];let done=0,carry=0,last=now(),at=0,free=false;
+ const DEV=[['PC',1],['맥북',2],['폰',3]];
+ const tick=()=>{const t=now();let b=carry+(t-last)*.26;last=t;while(q.length){const a=q[0][0],c=q[0][1];if(a===CMD){free=c===C_FREE||free&&c!==C_EVEN;q.shift();done++;continue;}const cost=free?0:Math.abs(a<<24>>24)+Math.abs(c<<24>>24);if(cost>b)break;b-=cost;q.shift();done++;}carry=q.length?b:0;};
+ const st=()=>({ok:true,st:q.length?1:0,why:0,i:at,on:1,me:0,os:DEV[at][1],fast:DEV[at][1]===1?1:0,hand:0,free:1024-q.length,done:done&65535});
+ const link={kind:'demo',dead:false,close(){this.dead=true;},line:async t=>{
+  await sleep(4);t=t.replace(/^fw /,'');
+  if(t[0]==='n'){const i=+t.slice(2);return i<3?{ok:true,used:1,on:1,os:DEV[i][1],name:' '+DEV[i][0],peer:''}:{ok:true,used:0};}
+  if(t[0]==='s'){at=+t.slice(2);q.length=0;return {ok:true};}
+  tick();
+  if(t==='p x'){q.length=0;done=0;carry=0;free=false;}
+  else if(/^p \d?a/.test(t)){let n=0;if(!q.length)free=false;if(+t[2]!==at&&t[2]!=='a')return Object.assign(st(),{took:-1});for(let i=t.indexOf('a')+1;i+3<t.length&&q.length<1024;i+=4,n++)q.push([parseInt(t.substr(i,2),16),parseInt(t.substr(i+2,2),16)]);return Object.assign(st(),{took:n});}
+  return st();}};
+ begin(link,true);
+}
+
+/* ---- devices ---- */
+const ICON={pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',mac:'<rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M2 19h20"/>',ph:'<rect x="7" y="2" width="10" height="20" rx="2.500"/><path d="M11 18h2"/>'};
+const PAL=['#6f9bff','#35d6a0','#b296ff','#ffa23a','#ff86ad','#f0d448','#58ceeb','#b0dc60'],dark=h=>'#'+h.slice(1).match(/../g).map(x=>(parseInt(x,16)*.66|0).toString(16).padStart(2,'0')).join('');
+function devs(list){
+ D=list;const e=$('#devs');e.innerHTML='';
+ D.forEach(d=>{const b=document.createElement('button');b.className='dv'+(d.on?'':' away');b.style.setProperty('--k',PAL[d.slot&7]);b.style.setProperty('--ks',dark(PAL[d.slot&7]));b.innerHTML=svg(ICON[d.os===2?'mac':d.os>2?'ph':'pc'])+'<span></span>';b.lastChild.textContent=d.name;b.setAttribute('aria-label',d.name+'(으)로 전환');b.onclick=()=>{unlock();if(LV)LV.link.line('fw s '+d.slot).catch(()=>{});b.blur();};e.appendChild(b);});
+ mark();size();
+}
+function mark(){D.forEach((d,i)=>{const b=$('#devs').children[i],on=d.slot===act;b.classList.toggle('on',on);if(on&&b.scrollIntoView)b.scrollIntoView({inline:'center',block:'nearest',behavior:still?'auto':'smooth'});});COL=PAL[Math.max(0,act)&7];document.documentElement.style.setProperty('--c',COL);document.documentElement.style.setProperty('--cs',dark(COL));}
+function go(slot){if(slot===act)return;const first=act<0,was=going();act=slot;mark();if(!first){armed=null;if(card)shutCard();if(mode==='pen')mode='pad';halt();if(was)say(WHY[3],4500);}cap();}   /* nothing goes on on another device */
+const dev=()=>D.find(d=>d.slot===act)||{name:'PC',os:1};
+
+/* ---- is there something to draw on? a small line is drawn and the person says whether it is there ---- */
+let armed=null,mode='pad',penAt=0;
+const usable=()=>LV&&P.on&&!P.me;
+const needCheck=()=>!LV.demo&&(!armed||armed.slot!==P.i||now()-armed.at>180000||P.hand&&now()-armed.at>20000);
+const WAVE=[[-.9,.5],[-.45,-.5],[0,.5],[.45,-.5],[.9,.5]],wavePic=(c)=>'<svg class="pic" viewBox="0 0 260 120" fill="none" stroke-linecap="round" stroke-linejoin="round"><rect x="20" y="8" width="220" height="104" rx="10" fill="#f3f5fa" stroke="#c9cfdd" stroke-width="3"/>'+c+'</svg>';
+const PIC1=wavePic('<rect x="20" y="8" width="220" height="24" rx="10" fill="#dfe4ef"/><circle cx="38" cy="20" r="4" fill="#ff7a7a"/><circle cx="52" cy="20" r="4" fill="#ffd65a"/><circle cx="66" cy="20" r="4" fill="#6fd08c"/><path d="M130 52v26l7-7 5 12 5-2-5-12h9Z" fill="#fff" stroke="#1b1e2a" stroke-width="2.500"/>'),
+ PIC2=wavePic('<path d="M88 78L109 44 130 78 151 44 172 78" stroke="#1b1e2a" stroke-width="4"/>');
+function checkCard(cb,why){
+ const os=dev().os,where=os===2?'Mac에 그림 그릴 화면을 열어 주세요':os>2?'그 기기에 그림 그릴 화면을 열어 주세요':'PC에 그림판을 열어 주세요';
+ card='check';cardCb=cb;
+ tell(why||where,why?where:'마우스를 흰 종이 위에 올려 두세요',PIC1,'<button class="big" data-a="try">시험 삼아 긋기</button>');
+}
+let card='',cardCb=null,cardSlot=-1;
+function tryLine(){
+ if(!usable()){shutCard();return cap();}
+ card='try';cardSlot=P.i;tell(dev().name+' 화면을 보세요','',PIC2,'');
+ start('wave',{test:true,cb:cardCb});
+}
+function asked(){card='ask';tell('이런 선이 그려졌나요?','',PIC2,'<button class="big" data-a="yes">그려졌어요</button><button class="big no" data-a="no">아니요</button>');$('#card [data-a=x]').style.display='none';}
+
+/* ---- a pattern ---- */
+let run=null,lastPat='';
+const room=()=>strokes.forEach(q=>{if(q.endAt)q.endAt=Math.min(q.endAt,now()-(q.dead?400:6400));});   /* what a finger drew makes room for a pattern */
+function start(id,o){
+ o=o||{};const test=!!o.test,pat=test?{f:()=>[WAVE],n:0,at:1}:PATS[id],strokes=pat.f(),stepK=stepN();
+ const Rs=test?Math.round(26*(P.fast?1:.5)):Math.round(100*SZ[K.size]*(P.fast?1:.5)),b=build(strokes,Rs,stepK);
+ halt();
+ const r=run={id:id,test:test,cb:o.cb,strokes:strokes,segs:b.segs,by:b.by,show:!test,cx:PW/2,cy:PH/2+8,R:Math.min(PW,PH)*[.25,.33,.41][K.size],phase:test?'draw':'count',t0:now(),wait:test?0:1500,base:0,ni:0,notes:[],cut:0};
+ /* where the notes are: at equal parts of the way that is drawn */
+ let len=0;const cum=b.segs.map(s=>{if(s&&s.s>=0)len+=Math.hypot(s.b[0]-s.a[0],s.b[1]-s.a[1]);return len;});
+ for(let k=0;k<pat.n;k++){const want=len*(k+pat.at)/pat.n-1e-6;let i=cum.findIndex(c=>c>=want);r.notes.push(i<0?cum.length:i+1);}
+ penAt=now();hint(false);room();
+ if(test){r.base=qN;for(let i=0;i<b.by.length;i+=2)push(b.by[i],b.by[i+1]);}
+ else{
+  /* the pointer nods where it will draw, then goes */
+  push(CMD,C_EVEN);push(CMD,C_STEP+stepK);[[0,-4],[0,8],[0,-8],[0,8],[0,-4]].forEach(p=>push(p[0],p[1]));
+  [0,.5,1].forEach((u,i)=>tone(i<2?660:880,u,.12,.12,'sine'));
+  setTimeout(()=>{if(run!==r||r.phase!=='count')return;r.phase='draw';r.t0=now();r.base=qN;for(let i=0;i<b.by.length;i+=2)push(b.by[i],b.by[i+1]);ctl();},r.wait);
+ }
+ ctl();cap();
+}
+function finish(r){
+ r.phase='done';r.endAt=now();penAt=now();if(armed)armed.at=now();
+ if(r.test){run=null;asked();return;}
+ const col=PAL[Math.max(0,act)&7];
+ tone(note(r.ni),0,.9,.2);tone(note(r.ni)*1.5,.04,.9,.12);tone(note(r.ni)*2,.08,1.2,.14);
+ if(!smp('ding',.5))tone(1568,.1,.6,.12,'sine');setTimeout(()=>smp('sparkle',.45),160);
+ r.strokes.forEach(st=>{for(let i=0;i<st.length;i+=Math.max(1,st.length/10|0))spark(r.cx+st[i][0]*r.R,r.cy+st[i][1]*r.R,2,col);});
+ ctl();cap();
+}
+function dice(){
+ if(location.hash==='#t')return 'test';
+ const want=window.__draw.next;if(want){window.__draw.next='';return want;}
+ if(lastPat&&lastPat!=='cat'&&Math.random()<1/6)return 'cat';
+ let id;do{id=DICE[Math.random()*DICE.length|0];}while(id===lastPat);return id;
+}
+function play(){if(!usable())return cap(true);const go2=()=>{lastPat=dice();start(lastPat);};if(needCheck())checkCard(go2);else go2();}
+setInterval(()=>{const r=run;if(r&&r.phase==='draw'&&!wantX&&P.st===0&&!out.length&&doneQ()-r.base>=r.segs.length&&now()-r.t0>250)finish(r);},60);
+
+/* ---- the finger ---- */
+const strokes=[],trail=[];
+let T=null,fx=0,fy=0;
+const at=e=>{const b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];};
+cv.addEventListener('pointerdown',e=>{
+ unlock();hint(false);if(T||e.button>0)return;
+ if(going()){if(now()-run.t0>700||run.phase==='draw')stopRun();return;}
+ const p=at(e);T={id:e.pointerId,x:p[0],y:p[1],sx:p[0],sy:p[1],moved:false,stroke:null,rx:0,ry:0};penAt=now();
+ try{cv.setPointerCapture(e.pointerId);}catch(x){}
+});
+cv.addEventListener('pointermove',e=>{
+ if(!T||e.pointerId!==T.id)return;
+ const p=at(e),dx=p[0]-T.x,dy=p[1]-T.y;
+ if(!T.moved){if(Math.hypot(p[0]-T.sx,p[1]-T.sy)<6)return;T.moved=true;if(!usable()){cap(true);}else if(mode==='pen'){if(needCheck()){mode='pad';ctl();T=null;checkCard(()=>{mode='pen';penAt=now();ctl();cap();});return;}if(run&&!going())run=null;push(CMD,C_EVEN);push(CMD,C_STEP+stepN());if(anc)far((T.sx-anc[0])*perPx(),(T.sy-anc[1])*perPx());push(CMD,C_DOWN);T.fed=now();T.stroke={pts:[[T.sx,T.sy,qN]],end:false,endAt:0,dead:false,cut:0};strokes.push(T.stroke);}}
+ T.x=p[0];T.y=p[1];penAt=now();if(!usable())return;
+ if(T.stroke){
+  const k=perPx();T.rx+=dx*k;T.ry+=dy*k;let ix=Math.round(T.rx),iy=Math.round(T.ry);
+  if(ix||iy){T.rx-=ix;T.ry-=iy;if(now()-T.fed>250){push(CMD,C_EVEN);push(CMD,C_STEP+stepN());push(CMD,C_DOWN);}T.fed=now();far(ix,iy);T.stroke.pts.push([p[0],p[1],qN]);if(armed)armed.at=now();}   /* after a rest the board has let go */
+ }else{fx+=dx*1.4;fy+=dy*1.4;trail.push([p[0],p[1],now()]);}
+});
+const far=(x,y)=>{let ix=Math.round(x),iy=Math.round(y);while(ix||iy){const ex=Math.max(-120,Math.min(120,ix)),ey=Math.max(-120,Math.min(120,iy));push(ex,ey);ix-=ex;iy-=ey;}};
+const lift=e=>{if(!T||e.pointerId!==T.id)return;if(T.stroke){T.stroke.end=true;push(CMD,C_UP);const k=perPx();anc=[T.x-T.rx/k,T.y-T.ry/k];}T=null;penAt=now();};
+cv.addEventListener('pointerup',lift);cv.addEventListener('pointercancel',lift);
+/* the touchpad: what gathered since the last picture goes out as one movement */
+setInterval(()=>{let ix=Math.round(fx),iy=Math.round(fy);if(!ix&&!iy)return;fx-=ix;fy-=iy;if(!usable()||going())return;anc=null;push(CMD,C_FREE);far(ix,iy);},16);
+function stopRun(){if(!run)return;tone(520,0,.3,.18,'sine',200);halt();}
+
+/* ---- what it says, the buttons ---- */
+let sayT=0,said='';
+function say(t,ms){said=t;clearTimeout(sayT);sayT=setTimeout(()=>{said='';cap();},ms||2500);cap(true);}
+function cap(hot){
+ const e=$('#cap'),r=going();
+ const t=said||(!LV?(NET?'보드를 찾는 중이에요':''):P.me?'이 기기 말고 다른 기기를 골라 주세요':!P.on?'꺼져 있는 기기예요':r?'':mode==='pen'?'그리면 '+dev().name+' 마우스가 따라 그려요':LV.demo?'연습 화면이에요 · 보드를 연결하면 진짜 마우스가 움직여요':'손가락을 움직이면 '+dev().name+' 마우스가 움직여요');
+ if(e.textContent!==t)e.textContent=t;e.classList.toggle('hot',!!(said||hot&&(P.me||!P.on)));
+ if(hot&&!said){clearTimeout(sayT);sayT=setTimeout(()=>e.classList.remove('hot'),1800);}
+}
+function hint(on){$('#hint').classList.toggle('off',!on);}
+const UI={snd:'<path d="M4 10v4h4l5 4V6l-5 4H4zM16 9a4 4 0 010 6M18.500 6.500a8 8 0 010 11"/>',off:'<path d="M4 10v4h4l5 4V6l-5 4H4zM17 9.500l4 5M21 9.500l-4 5"/>',back:'<path d="M15 5l-7 7 7 7"/>',plug:'<path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v3"/>',
+ pen:'<path d="M4 20l1-5L16 4l4 4L9 19zM13.500 6.500l4 4"/>',dice:'<rect x="4" y="4" width="16" height="16" rx="3.500"/><path d="M8.500 8.500h.01M15.500 15.500h.01M12 12h.01M15.500 8.500h.01M8.500 15.500h.01" stroke-width="2.600"/>',stop:'<rect x="6.500" y="6.500" width="11" height="11" rx="2" fill="currentColor"/>'};
+let muted=false;
+function mute(){const m=K.snd&&!(AC&&AC.state==='running');if(m!==muted)ctl();}
+function ctl(){
+ muted=K.snd&&!(AC&&AC.state==='running');
+ const go3=going()&&!run.test;
+ const b=(id,p,t,c)=>'<button id="'+id+'" class="'+(c||'')+'">'+svg(p)+t+'</button>';
+ const h=(NET?b('bBack',UI.back,'나가기'):!LV||LV.demo?b('bGo',UI.plug,busy?'연결 중':'보드 연결','tap'):'')
+  +b('bPen',UI.pen,mode==='pen'?'그리는 중':'그리기',mode==='pen'?'on':'')
+  +b('bDice',go3?UI.stop:UI.dice,go3?'멈춤':'무늬',go3?'tap':'go')
+  +b('bSize','<circle cx="12" cy="12" r="'+[3.5,6.5,9.5][K.size]+'"/>',SZN[K.size])
+  +b('bSnd',K.snd?UI.snd:UI.off,!K.snd?'소리 끔':muted?'소리 켜기':'소리',muted?'tap':'');
+ if($('#ctl')._h!==h){$('#ctl')._h=h;$('#ctl').innerHTML=h;}
+}
+$('#ctl').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;unlock();hint(false);
+ if(b.id==='bBack'){keep();if(document.referrer.startsWith(location.origin+'/'))history.back();else location.href='/?home#fun';}
+ else if(b.id==='bGo'){if(KMLink.how)connect(true);else tell('이 브라우저에서는 연결할 수 없어요','갤럭시 폰이나 컴퓨터의 Chrome에서 열어 주세요');}
+ else if(b.id==='bSnd'){if(muted)unlock();else{K.snd=!K.snd;unlock();if(K.snd)setTimeout(()=>tone(784,0,.3,.16),80);else scratch(0);}keep();setTimeout(ctl,60);ctl();}
+ else if(b.id==='bSize'){anc=null;K.size=(K.size+1)%3;keep();ctl();tone([523,659,784][K.size],0,.18,.14);}
+ else if(b.id==='bPen'){
+  if(going())return;
+  if(mode==='pen'){mode='pad';anc=null;ctl();cap();}
+  else if(!usable())cap(true);
+  else{const on=()=>{mode='pen';penAt=now();ctl();cap();};if(needCheck())checkCard(on);else on();}
+ }
+ else if(b.id==='bDice'){if(going()){if(now()-run.t0>700||run.phase==='draw')stopRun();}else play();}
+});
+/* ---- the dialog ---- */
+function tell(t,p,more,btn){$('#card').firstElementChild.innerHTML='<h2>'+t+'</h2>'+(p?'<p>'+p+'</p>':'')+(more||'')+(btn||'')+'<button class="big'+(btn?' x':'')+'" data-a="x">닫기</button>';$('#card').hidden=false;}
+const shutCard=()=>{$('#card').hidden=true;card='';};
+$('#card').addEventListener('click',e=>{
+ const b=e.target.closest('button'),a=b&&b.dataset;
+ if(e.target===$('#card')||a&&a.a==='x'){if(card==='try')stopRun();if(card==='ask')return;return shutCard();}
+ if(!a)return;unlock();
+ if(a.a==='try')tryLine();
+ else if(a.a==='yes'){if(cardSlot!==P.i)return shutCard();armed={slot:P.i,at:now()};const cb=cardCb;shutCard();if(!smp('pop',.5))tone(880,0,.15,.15);if(cb)cb();}
+ else if(a.a==='no'){card='check';tell('붓이나 연필을 고르고 다시 해 보세요','마우스가 흰 종이 위에 있어야 해요',PIC1,'<button class="big" data-a="try">다시 긋기</button>');}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(T)T=null;scratch(0);}});
+/* Android's sign-in window reloads when the page is pulled down at its very top: never be there */
+if(WV){document.documentElement.classList.add('wv');const off=()=>{if(scrollY<1)scrollTo(0,3);};off();addEventListener('scroll',off,{passive:true});setInterval(off,300);}
+
+window.__draw={next:'',state:()=>({mode:mode,act:act,armed:!!armed,card:card,anc:anc,run:run?{id:run.id,phase:run.phase,test:run.test,n:run.segs.length,notes:run.notes.length,ni:run.ni}:null,out:out.length,qN:qN,doneQ:doneQ(),strokes:strokes.length,P:P,demo:!!(LV&&LV.demo),live:!!LV,names:D.map(d=>d.name),cap:$('#cap').textContent,snd:K.snd,size:K.size,parts:parts.length}),build:build,PATS:PATS,K:K};
+size();ctl();cap();hint(true);requestAnimationFrame(frame);
+if(NET)connect(false);else{demo();connect(false);}
+})();
+</script>
+</body>
+</html>

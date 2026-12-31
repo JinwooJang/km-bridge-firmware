@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KM Bridge 설정</title>
+<style>body{margin:0;display:grid;place-items:center;min-height:100vh;font:600 16px/1.6 system-ui,"Malgun Gothic",sans-serif;background:#f3f4f7;color:#646b78;color-scheme:light dark}@media(prefers-color-scheme:dark){body{background:#0b0c0f;color:#99a0ad}}</style></head>
+<body><p id="t"></p>
+<script>
+fetch('versions.json', {cache: 'no-store'}).then(r => r.json()).then(l => location.replace(l[0] + '/' + location.hash)).catch(() => { document.getElementById('t').textContent = '불러오지 못했어요 · 인터넷 연결을 확인해 주세요'; });
+</script></body></html>

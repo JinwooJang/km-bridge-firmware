@@ -1,8 +1,8 @@
 /* Keeps this page on the phone, so that it opens without internet. Its own files and nothing else.
  * V is filled in by tools/publish_site.ps1 from what the files hold: a change there is a new version,
  * fetched while there is internet and used from the next time the page is opened. */
-const V = '0af025aba7a5', NAME = 'kmb-flow-' + V;
-const FILES = ['./', 'link.js', 'words.js', 'assets.js', 'BlackHanSans.woff2', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];
+const V = '32b1db4afe47', NAME = 'kmb-flow-' + V;
+const FILES = ['./', 'link.js', 'gate.js', 'words.js', 'assets.js', 'BlackHanSans.woff2', 'app.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(NAME);
   await c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})));
