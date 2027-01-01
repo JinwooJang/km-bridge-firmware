@@ -1,0 +1,508 @@
+<title>몸짱 키우기</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0c10;color:#fff;font:700 15px/1.3 system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#ctl{position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;gap:8px;padding:0 14px;pointer-events:none}
+#ctl button{pointer-events:auto;font:inherit;font-size:14px;white-space:nowrap;color:#fff;cursor:pointer;display:flex;align-items:center;gap:6px;height:46px;padding:0 13px;border-radius:14px;border:1px solid rgba(255,255,255,.24);background:rgba(16,18,24,.7);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transition:transform .08s}
+#ctl button:active{transform:scale(.95)}
+@media (max-width:370px){#ctl{padding:0 10px;gap:6px}#ctl button{padding:0 10px;font-size:13px;gap:5px}#ctl svg{width:18px;height:18px}}
+#ctl button.hot{background:#c8ff3d;border-color:#c8ff3d;color:#161d00}
+#ctl svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<canvas id="c"></canvas>
+<div id="ctl">
+ <button id="snd" class="hot"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6l-5 4zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/></svg><span>소리 켜기</span></button>
+ <button id="rec"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>기록</span></button>
+ <button id="shr"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v5a2 2 0 002 2h10a2 2 0 002-2v-5"/></svg><span>자랑하기</span></button>
+</div>
+<script>
+/* A man who trains while you type: two keys are one rep. Ten reps are a set, five sets and he moves on to the next of five
+ * movements; all five are the routine of the day. The muscle he gains takes him through six bodies, each in its own gym, and
+ * after the last one from contest to contest. Typing without a pause fills the pump, which counts double for a while.
+ * Enter is a whole rep at once.
+ * So that the days between two bodies are not all alike: a level that goes up often, gear that comes with levels, three
+ * things to do each day, a rival, and a camera that moves in and out from set to set.
+ * The pictures are frames of short videos: a movement from its start to its other end, played there and back for one rep.
+ * Asks only for "a key was struck" (never which one). */
+'use strict';
+const cv = document.getElementById('c'), g = cv.getContext('2d'), ctl = document.getElementById('ctl');
+const R = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k, ease = k => k * k * (3 - 2 * k), out3 = k => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
+const FONT = 'system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",sans-serif', LIME = '#c8ff3d', GOLD = '#ffd35a';
+const num = n => Math.round(n).toLocaleString('ko-KR');
+
+/* the six bodies: name, where he trains, the muscle it takes to get there (a rep is 1, in a pump 2) */
+const STAGE = [['멸치', '자취방', 0], ['헬린이', '동네 헬스장', 150], ['운동인', '피트니스 클럽', 1500], ['근육질', '프리미엄 짐', 8000], ['몸짱', '하드코어 짐', 30000], ['보디빌더', '펜트하우스 짐', 80000]];
+const LAST = STAGE.length - 1, CUP = 20000, CUPS = ['동네 대회', '시 대회', '도 대회', '전국 대회', '아시아 대회', '세계 대회'];
+/* the five movements: file, name, what it is at home and with what, the part of the body, the weight [first kg, step, how fast it grows], a new record is told each so many kg */
+const EX = [['squat', '스쿼트', '맨몸 스쿼트', '맨몸', '하체', [20, 2.5, .76], 10], ['bench', '벤치프레스', '푸시업', '맨몸', '가슴', [20, 2.5, .5], 10], ['dead', '데드리프트', '생수 데드리프트', '생수 6병', '등', [30, 2.5, .86], 10],
+  ['press', '숄더프레스', '생수 프레스', '생수 2L', '어깨', [3, 1, .37], 5], ['curl', '덤벨컬', '생수 컬', '생수 2L', '팔', [2, 1, .27], 5]];
+const REPS = 10, SETS = 5, ROUTINE = REPS * SETS * EX.length, NF = 9, FW = 540, FH = 960;
+/* what the body weighs, how much of it is muscle and how much fat, at each of the six bodies and at the very end */
+const BODY = [[58, 61, 66, 73, 81, 92, 98], [24.5, 27, 31, 36.5, 42.5, 50, 55], [16.5, 15.5, 13.5, 11.5, 9.5, 7, 5]];
+
+let st = {xp: 0, reps: 0, keys: 0, ex: [0, 0, 0, 0, 0], cur: 0, set: 0, rep: 0, half: 0, seen: 0, cups: 0, pumps: 0, pr: [0, 0, 0, 0, 0],
+  day: 0, today: 0, loops: 0, first: 0, last: 0, streak: 0, best: 0, hist: [], ev: 60, le: '', got: [], lv: 1, gear: 0, qd: 0, qp: [0, 0, 0], qf: [0, 0, 0], qs: 0, wins: 0, sound: false};
+let W = 0, H = 0, D = 1, U = 1, mode = 'cover', clip = {x: 0, y: 0, w: 0, h: 0}, pan = {x: 0, y: 0, w: 0, h: 0};
+let clock = 0, manual = false, lastReal = performance.now() / 1000, dirty = false, lastKey = -99, rate = 0, T = 0, ph = 0, punch = 0, pop = 0, setFx = -9;
+let more = null, lvFx = -9, hello = false, pend = [], camZ = 1, camY = .45, recPage = 0, recPages = 1;
+let gauge = 0, pump = 0, coach = 0, ev = null, cine = null, toasts = [], bits = [], shown = 0, cur = '', prev = null, fadeT = -9, recOn = false, recK = 0, exT = -9;
+/* the level: it goes up often, also where the next body is days away (the last body is level 60) */
+const lvOf = xp => 1 + Math.floor(.212 * Math.sqrt(xp));
+/* gear: the level that brings it, its picture, its name. Each piece makes every rep worth 3% more */
+const GEAR = [[3, 'gloves', '헬스 장갑'], [6, 'straps', '손목 보호대'], [10, 'protein', '프로틴 한 통'], [14, 'belt', '리프팅 벨트'], [19, 'knee', '무릎 보호대'], [24, 'roller', '폼롤러'],
+  [30, 'chalk', '초크'], [36, 'meal', '닭가슴살 도시락'], [42, 'shoes', '역도화'], [48, 'phones', '헤드폰'], [54, 'watch', '스마트워치'], [60, 'gold', '황금 덤벨']];
+const gearPic = i => 'g' + GEAR[i][1] + '.webp';
+/* how close the camera is in each of the five sets, and where in the picture the man is in each movement (0 top .. 1 bottom) */
+const CAM = [1, 1.14, 1.04, 1.22, 1.1], FOCUS = [.45, .62, .5, .4, .42];
+const today = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5); };
+const stageOf = xp => { let i = 0; while (i < LAST && STAGE[i + 1][2] <= xp) i++; return i; };
+const kgOf = i => { const w = EX[i][5]; return w[0] + w[1] * Math.floor(w[2] * Math.sqrt(st.ex[i])); };
+const big3 = () => st.seen ? kgOf(0) + kgOf(1) + kgOf(2) : 0;
+const kgText = v => (v % 1 ? v.toFixed(1) : v) + 'kg';
+/* how far along to the next body (or the next contest): 0..1 */
+function along() { const i = st.seen; return i < LAST ? clamp((st.xp - STAGE[i][2]) / (STAGE[i + 1][2] - STAGE[i][2]), 0, 1) : ((st.xp - STAGE[LAST][2]) % CUP) / CUP; }
+function body(k) { const f = st.seen < LAST ? st.seen + along() : LAST + clamp((st.xp - STAGE[LAST][2]) / 300000, 0, 1), i = Math.min(LAST, Math.floor(f)); return lerp(BODY[k][i], BODY[k][i + 1], f - i); }
+const streak = () => st.last >= today() - 1 ? st.streak : 0;
+const dayN = () => st.first ? today() - st.first + 1 : 1;
+
+/* ---- things to reach: id, name, what is counted, how much of it ---- */
+const BADGE = [];
+for (const n of [100, 1000, 10000, 50000, 100000, 300000]) BADGE.push(['r' + n, num(n) + '개', () => st.reps, n]);
+STAGE.forEach((s, i) => i && BADGE.push(['s' + i, s[0], () => st.xp, s[2]]));
+for (const n of [100, 200, 300, 400, 500, 600, 700]) BADGE.push(['b' + n, '3대 ' + n, big3, n]);
+for (const n of [1, 3, 7, 14, 30, 100]) BADGE.push(['d' + n, n === 1 ? '첫 오운완' : '연속 ' + n + '일', () => Math.max(streak(), n === 1 ? st.best : 0), n]);
+for (const n of [1, 50, 500]) BADGE.push(['p' + n, n === 1 ? '첫 펌핑' : '펌핑 ' + n + '번', () => st.pumps, n]);
+for (const n of [1000, 3000]) BADGE.push(['t' + n, '하루 ' + num(n) + '개', () => st.today, n]);
+BADGE.push(['h5', '새벽 운동', () => { const h = new Date().getHours(); return h >= 4 && h < 7 ? 1 : 0; }, 1, 1], ['h0', '심야 운동', () => new Date().getHours() < 4 ? 1 : 0, 1, 1]);
+for (const n of [1, 3, 6]) BADGE.push(['c' + n, n === 1 ? '첫 우승' : n + '회 우승', () => st.cups, n]);
+
+for (const n of [1, 7, 30]) BADGE.push(['q' + n, n === 1 ? '첫 미션 완료' : '미션 ' + n + '일', () => st.qs, n]);
+BADGE.push(['g12', '장비 다 모음', () => st.gear, GEAR.length], ['w10', '라이벌 10승', () => st.wins, 10]);
+
+/* ---- three things to do today; the day picks which, so every day has others ---- */
+function missions(day) {
+  let a = (day * 2654435761) >>> 0; const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, of = l => l[Math.floor(rnd() * l.length)];
+  const kinds = ['r', 'e', 'p', 'g', 'l']; kinds.splice(Math.floor(rnd() * 5), 1); kinds.splice(Math.floor(rnd() * 4), 1);
+  return kinds.map(t => t === 'r' ? {t, n: of([300, 500, 800])} : t === 'e' ? {t, i: Math.floor(rnd() * EX.length), n: of([60, 100, 150])} : t === 'p' ? {t, n: of([2, 3, 5])} : t === 'g' ? {t, n: of([10, 20, 30])} : {t, n: of([1, 2, 3])});
+}
+const qText = m => m.t === 'r' ? '오늘 ' + m.n + '개' : m.t === 'e' ? EX[m.i][st.seen ? 1 : 2] + ' ' + m.n + '개' : m.t === 'p' ? '펌핑 ' + m.n + '번' : m.t === 'g' ? 'Enter 기합 ' + m.n + '번' : '루틴 ' + m.n + '번';
+let Q = [], Qd = -1;
+const quests = () => { if (Qd !== st.qd) { Q = missions(st.qd); Qd = st.qd; } return Q; };
+function quest(t, i) {
+  quests().forEach((m, j) => {
+    if (st.qf[j] || m.t !== t || (t === 'e' && m.i !== i) || ++st.qp[j] < m.n) return;
+    st.qf[j] = 1; const n = 40 + 40 * st.seen; st.xp += n; toast('미션 완료 +' + n, qText(m), true); play('bell', 1, 1.2);
+    if (st.qf.every(Boolean)) { st.qs++; st.xp += n * 2; toast('보너스 +' + n * 2, '오늘의 미션 끝', true); play('cheer'); }
+  });
+}
+
+/* ---- pictures: decoded when wanted, the sheets of other movements are let go again ---- */
+const bm = {}, asked = {};
+let need = [];   // the sheets wanted now; one that is decoded too late for that is let go at once (each is 19 MB)
+function want(n) { if (!asked[n]) asked[n] = (async () => { try { const b = KM.bytes(n); if (!b) return; const x = await createImageBitmap(new Blob([b], {type: 'image/webp'})); if (n[0] === 's' && n[1] !== 'h' && !need.includes(n)) { x.close(); delete asked[n]; } else bm[n] = x; } catch (e) { /* drawn without it */ } })(); return asked[n]; }
+const has = n => !!(window.KM && KM.bytes && KM.bytes(n));
+/* the sheet of a movement at a body; while pictures are being made some may be missing: the nearest one there is */
+function sheet(s, e) { for (let i = s; i >= 0; i--) { const n = 's' + (i + 1) + EX[e][0] + '.webp'; if (has(n)) return n; } for (let i = 0; i <= LAST; i++) for (const x of EX) { const n = 's' + (i + 1) + x[0] + '.webp'; if (has(n)) return n; } return ''; }
+function setClip(fade) {
+  const n = sheet(shown, st.cur), nx = sheet(shown, (st.cur + 1) % EX.length);
+  if (n !== cur) { if (fade && bm[cur]) { prev = {n: cur, f: frameAt(ph)}; fadeT = clock; } cur = n; T = ph = 0; st.half = 0; }
+  need = [n, nx]; want(n); want(nx);
+  for (const k in bm) if (k[0] === 's' && k[1] !== 'h' && k !== n && k !== nx && !(prev && prev.n === k)) { bm[k].close(); delete bm[k]; delete asked[k]; }
+}
+const pose = i => 'p' + (i + 1) + '.webp';
+
+/* ---- sound: files for the big moments, the thump of a key is made here ---- */
+let ac = null, mix = null, musG = null, musF = null, hiss = null, buf = {}, voices = 0, musAt = 0, bench = false;
+const VOL = {clank: .34, bell: .55, whistle: .25, shutter: .5, shaker: .24, cheer: .26, impact: .34, riser: .22}, SND = Object.keys(VOL).concat('beat');   // how loud each file is played
+function rig(ctx) {   // what every sound goes through, in this context
+  ac = ctx; mix = ac.createDynamicsCompressor(); mix.connect(ac.destination);
+  musF = ac.createBiquadFilter(); musF.type = 'lowpass'; musF.frequency.value = 600; musG = ac.createGain(); musG.gain.value = 0; musF.connect(musG); musG.connect(mix);
+  hiss = ac.createBuffer(1, ac.sampleRate * .2, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  if (buf.beat) beat();
+}
+function beat() { const s = ac.createBufferSource(); s.buffer = buf.beat; s.loop = true; s.connect(musF); s.start(); }
+function audio() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  rig(new AudioContext()); ac.onstatechange = sndBtn;
+  for (const n of SND) { const b = KM.bytes(n + '.ogg'); if (b) ac.decodeAudioData(b.buffer || b).then(x => { buf[n] = x; if (n === 'beat') beat(); }, () => {}); }
+}
+const loud = () => !!(st.sound && ac && (ac.state === 'running' || bench));
+function play(n, k, speed, wait) { if (!loud() || !buf[n]) return; const s = ac.createBufferSource(), a = ac.createGain(); s.buffer = buf[n]; s.playbackRate.value = speed || 1; a.gain.value = VOL[n] * (k || 1); s.connect(a); a.connect(mix); s.start(ac.currentTime + (wait || 0)); }
+/* a key: iron being moved. A tone a phone's small speaker can still play, and a short tick of metal on top; going up it is higher */
+function thump(down) {
+  if (!loud() || voices > 8) return; const t = ac.currentTime, o = ac.createOscillator(), a = ac.createGain(), n = ac.createBufferSource(), nf = ac.createBiquadFilter(), na = ac.createGain(); voices++; o.onended = () => voices--;
+  o.type = 'triangle'; o.frequency.setValueAtTime(down ? 300 : 400, t); o.frequency.exponentialRampToValueAtTime(down ? 150 : 210, t + .08);
+  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(.27, t + .006); a.gain.exponentialRampToValueAtTime(.0001, t + .13); o.connect(a); a.connect(mix); o.start(t); o.stop(t + .15);
+  n.buffer = hiss; nf.type = 'bandpass'; nf.frequency.value = down ? 2600 : 3600; nf.Q.value = 3; na.gain.setValueAtTime(.2, t); na.gain.exponentialRampToValueAtTime(.0001, t + .035); n.connect(nf); nf.connect(na); na.connect(mix); n.start(t, Math.random() * .1, .05);
+}
+/* the music is in the next room until he works: typing brings it up, a pump opens it wide */
+function music() {
+  if (!ac || clock - musAt < .2) return; musAt = clock; const on = st.sound && clock - lastKey < 4, t = ac.currentTime;
+  musG.gain.setTargetAtTime(!on ? 0 : pump > 0 || cine ? .32 : .2, t, on ? .25 : .9); musF.frequency.setTargetAtTime(pump > 0 || cine ? 18000 : 500 + Math.min(rate, 9) * 500, t, .3);
+}
+
+/* ---- playing ---- */
+function toast(cap, text, gold) { toasts.push({cap, text, gold, t: -1}); }
+function spark(x, y, n, color, up) { for (let i = 0; i < n; i++) { const a = R(0, TAU), v = R(60, 420); bits.push({x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (up || 0), r: R(2, 5), t: 0, life: R(.6, 1.5), c: color, g: 500}); } }
+function confetti(color) { for (let i = 0; i < 90; i++) bits.push({x: R(0, W), y: R(-H * .3, 0), vx: R(-40, 40), vy: R(120, 380), r: R(3, 7), t: 0, life: R(1.6, 3), c: Array.isArray(color) ? color[i % color.length] : color, g: 60, flat: R(0, TAU)}); }
+function roll() { const d = today(); if (!st.first) st.first = d; if (st.day !== d) { st.day = d; st.today = 0; st.loops = 0; st.qd = d; st.qp = [0, 0, 0]; st.qf = [0, 0, 0]; hello = true; } }
+function input(k) {
+  const all = !!(k && k.kind === 'enter');   // Enter is a shout: a whole rep at once
+  roll(); st.keys++; dirty = true; lastKey = clock; rate += 1; T += all && !st.half ? 1 : .5; punch = Math.max(punch, all ? 1.6 : .6); thump(st.half === 0);
+  if (pump <= 0) { gauge += (.005 + Math.min(rate, 9) * .0009) * (all ? 3 : 1); if (gauge >= 1) { gauge = 1; pump = 12; st.pumps++; quest('p'); toast('두 배로 쌓여요', '펌핑 타임', false); play('riser'); spark(W / 2, H * .6, 40, LIME, 200); } }
+  if (all) { st.half = 0; quest('g'); play('clank', .65, R(1.1, 1.25)); rep(); } else { st.half ^= 1; if (!st.half) rep(); }
+}
+function rep() {
+  const i = st.cur, gain = (pump > 0 ? 2 : 1) * (coach > 0 ? 3 : 1) * (1 + .03 * st.gear);
+  st.reps++; st.today++; st.ex[i]++; st.xp = Math.round((st.xp + gain) * 100) / 100; st.rep++; pop = 1; punch = 1; if (coach > 0) coach--;
+  quest('r'); quest('e', i); if (hello && st.today >= 10) { hello = false; toast('오늘의 미션', quests().map(qText).join(' · ')); }
+  if (ev && ev.k === 'rival' && !ev.end && ++ev.n >= ev.need) { ev.end = ev.t + 1.8; ev.won = true; ev.gain = 60 + 40 * st.seen; st.xp += ev.gain; st.wins++; play('cheer'); spark(W / 2, H * .5, 50, GOLD, 150); }
+  if (st.seen) { const k = kgOf(i), step = EX[i][6]; if (!st.pr[i]) st.pr[i] = k; else if (Math.floor(k / step) > Math.floor(st.pr[i] / step)) { st.pr[i] = k; toast('신기록', EX[i][1] + ' ' + kgText(k)); play('bell'); } }
+  if (st.rep >= REPS) {
+    st.rep = 0; st.set++; setFx = clock; play('clank', 1, R(.92, 1.08));
+    if (st.set >= SETS) { st.set = 0; st.cur = (i + 1) % EX.length; exT = clock; setClip(true); if (st.cur === 0) routine(); }
+  }
+  if (!cine) {
+    if (st.seen < LAST && st.xp >= STAGE[st.seen + 1][2]) { st.seen++; if (st.seen === 1) st.pr = EX.map((_, k) => kgOf(k)); cine = {k: 'stage', t: 0, from: st.seen - 1, to: st.seen}; want(pose(st.seen - 1)); want(pose(st.seen)); play('impact'); ev = null; shut(); }
+    else if (st.seen === LAST && Math.floor((st.xp - STAGE[LAST][2]) / CUP) > st.cups) { st.cups++; cine = {k: 'cup', t: 0, n: st.cups}; want('contest.webp'); want('trophy.webp'); play('impact'); play('cheer', 1.2, 1, .5); ev = null; shut(); }
+    else if (st.reps >= st.ev && !ev) happen();
+  }
+  const l = lvOf(st.xp); if (l > st.lv) { st.lv = l; lvFx = clock; play('bell', .5, 1.5); while (st.gear < GEAR.length && GEAR[st.gear][0] <= l) pend.push(st.gear++); }
+  for (const b of BADGE) if (!st.got.includes(b[0]) && b[2]() >= b[3]) { st.got.push(b[0]); if (b[0][0] !== 's' && b[0][0] !== 'c') toast('업적', b[1], true); }
+}
+function routine() {
+  st.loops++; quest('l'); const d = today();
+  if (st.loops === 1) { st.streak = st.last === d - 1 ? st.streak + 1 : 1; st.last = d; st.best = Math.max(st.best, st.streak); st.hist = st.hist.filter(x => x > d - 14 && x !== d).concat(d); toast(st.streak > 1 ? '연속 ' + st.streak + '일' : '오늘의 루틴 끝', '오운완'); }
+  else { toast('오늘 ' + st.loops + '번째', '루틴 한 번 더'); return; }   // the first of the day is the one that is cheered
+  play('cheer'); confetti([LIME, '#ffffff']);
+}
+/* something that happens now and then: the owner of the gym who wants more, a shake, a picture in the mirror, a rival
+ * who wants to see fifteen reps in twelve seconds, a cheat day that half fills the pump */
+function happen(one) {
+  const all = ['coach', 'shake', 'selfie', 'rival', 'cheat'].filter(k => k !== st.le), k = one || all[Math.floor(Math.random() * all.length)]; st.le = k; st.ev = st.reps + Math.round(R(170, 300)); ev = {k, t: 0};
+  if (k === 'coach') { coach = 10; want('coach.webp'); play('whistle'); }
+  else if (k === 'shake') { ev.n = 20 + 20 * st.seen; st.xp += ev.n; want('shaker.webp'); play('shaker'); }
+  else if (k === 'rival') { ev.n = 0; ev.need = 15; want('rival.webp'); play('whistle', .8, .8); }   // fifteen reps in twelve seconds
+  else if (k === 'cheat') { ev.n = 30 + 30 * st.seen; st.xp += ev.n; if (pump <= 0) gauge = Math.min(.97, gauge + .5); want('chicken.webp'); play('shaker', 1, .8); }
+  else { ev.n = 10; st.xp += 10; want(pose(st.seen)); play('shutter', 1, 1, .25); }
+}
+
+/* ---- drawing ---- */
+function size() {
+  D = Math.min(window.devicePixelRatio || 1, 2.5); W = innerWidth; H = innerHeight; cv.width = Math.round(W * D); cv.height = Math.round(H * D);
+  const cw = H * 9 / 16;
+  if (W / H <= .6) { mode = 'cover'; const s = Math.max(W / FW, H / FH); clip = {x: (W - FW * s) / 2, y: (H - FH * s) / 2, w: FW * s, h: FH * s}; }
+  else if (W - cw < 270) { mode = 'fit'; clip = {x: (W - cw) / 2, y: 0, w: cw, h: H}; }
+  else { mode = 'side'; clip = {x: 0, y: 0, w: cw, h: H}; pan = {x: cw, y: 0, w: W - cw, h: H}; }
+  U = mode === 'side' ? clamp(Math.min(pan.w / 330, H / 400), .72, 1.5) : clamp(Math.min(W / 360, H / 640), .8, 1.6);
+  more = null; if (mode === 'side' && pan.w >= 600 * U) { const mw = Math.min(pan.w * .42, 330 * U); more = {x: pan.x + pan.w - mw, w: mw}; }   // room for today's three and the gear
+  ctl.style.left = mode === 'side' ? pan.x + 'px' : '0';
+}
+const F = (px, w) => { g.font = (w || 800) + ' ' + px + 'px ' + FONT; };
+function txt(s, x, y, px, color, align, w, alpha) { F(px, w); g.textAlign = align || 'left'; g.fillStyle = color || '#fff'; if (alpha !== undefined) g.globalAlpha = alpha; g.fillText(s, x, y); g.globalAlpha = 1; }
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function meter(x, y, w, h, k, color, glow) {
+  g.fillStyle = 'rgba(255,255,255,.2)'; rr(x, y, w, h, h / 2); g.fill();
+  if (k > 0) { if (glow) { g.shadowColor = color; g.shadowBlur = 12 * U; } g.fillStyle = color; rr(x, y, Math.max(h, w * clamp(k, 0, 1)), h, h / 2); g.fill(); g.shadowBlur = 0; }
+}
+function frameAt(p) { const k = p % 1, tri = k < .5 ? k * 2 : 2 - k * 2; return ease(tri) * (NF - 1); }
+function drawSheet(b, f, x, y, w, h, alpha) {
+  const i = Math.min(NF - 1, Math.floor(f)), a = f - i, at = (j, al) => { g.globalAlpha = al; g.drawImage(b, (j % 3) * FW + .5, Math.floor(j / 3) * FH + .5, FW - 1, FH - 1, x, y, w, h); };
+  at(i, alpha); if (a > .04 && i < NF - 1) at(i + 1, alpha * a); g.globalAlpha = 1;
+}
+const soft = document.createElement('canvas'), sg = soft.getContext('2d'); soft.width = 27; soft.height = 48;
+function cover(b, x, y, w, h, top) { const s = Math.max(w / b.width, h / b.height), sw = w / s, sh = h / s; g.drawImage(b, (b.width - sw) / 2, (b.height - sh) * (top === undefined ? .5 : top), sw, sh, x, y, w, h); }
+function fit(b, x, y, w, h) { const s = Math.min(w / b.width, h / b.height); g.drawImage(b, x + (w - b.width * s) / 2, y + (h - b.height * s) / 2, b.width * s, b.height * s); return s; }
+
+function draw() {
+  g.setTransform(D, 0, 0, D, 0, 0); g.fillStyle = '#0b0c10'; g.fillRect(0, 0, W, H);
+  const still = !bm[cur] && prev && bm[prev.n], b = still ? bm[prev.n] : bm[cur], f = still ? prev.f : frameAt(ph), hot = pump > 0;   // the next sheet is not decoded yet: the last picture stays
+  if (b) {
+    if (mode !== 'cover') {   // the same picture, far out of focus, behind it
+      sg.drawImage(b, (Math.round(f) % 3) * FW, Math.floor(Math.round(f) / 3) * FH, FW, FH, 0, 0, 27, 48); g.imageSmoothingQuality = 'high';
+      g.globalAlpha = .55; g.drawImage(soft, 2, 2, 23, 44, 0, 0, W, H); g.globalAlpha = 1;
+    }
+    const z = 1 + .012 * punch + (hot ? .025 + .006 * Math.sin(clock * 14) : 0) + (clock - lastKey > 1.5 ? .004 * (1 + Math.sin(clock * 1.7)) : 0), w = clip.w * z * camZ, h = clip.h * z * camZ, dx = clip.x + (clip.w - w) / 2, dy = clip.y + camY * (clip.h - h);   // closer or further by the set, about where he is
+    if (mode !== 'cover') { g.save(); g.beginPath(); g.rect(clip.x, clip.y, clip.w, clip.h); g.clip(); }
+    drawSheet(b, f, dx, dy, w, h, 1);
+    if (still) fadeT = clock; else if (prev && bm[prev.n]) { const k = (clock - fadeT) / .45; if (k < 1) drawSheet(bm[prev.n], prev.f, dx, dy, w, h, 1 - ease(k)); else prev = null; }
+    if (mode !== 'cover') g.restore();
+  }
+  if (hot) {   // the pump: warm light from the edges, embers going up
+    const k = Math.min(1, pump / .6) * Math.min(1, (12 - pump) / .3), r = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .3, W / 2, H / 2, Math.max(W, H) * .75);
+    r.addColorStop(0, 'rgba(255,120,20,0)'); r.addColorStop(1, 'rgba(255,90,10,' + (.5 + .12 * Math.sin(clock * 9)) * k + ')'); g.globalCompositeOperation = 'overlay'; g.fillStyle = 'rgba(255,150,60,' + .28 * k + ')'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'screen'; g.fillStyle = r; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+    if (Math.random() < .6) bits.push({x: R(0, W), y: H + 6, vx: R(-20, 20), vy: R(-260, -120), r: R(1.5, 3.5), t: 0, life: R(.8, 1.8), c: Math.random() < .5 ? '#ffb347' : LIME, g: -40});
+  }
+  if (mode === 'side') side(); else over();
+  happening();
+  for (const p of bits) { const k = 1 - p.t / p.life; g.globalAlpha = Math.min(1, k * 2); g.fillStyle = p.c; if (p.flat !== undefined) { g.save(); g.translate(p.x, p.y); g.rotate(p.flat + p.t * 6); g.fillRect(-p.r, -p.r * .5, p.r * 2, p.r); g.restore(); } else { g.beginPath(); g.arc(p.x, p.y, p.r * (.4 + .6 * k), 0, TAU); g.fill(); } }
+  g.globalAlpha = 1;
+  if (cine) movie();
+  band();
+  if (recK > .001) records();
+}
+
+/* the numbers over the picture (a phone held upright) */
+function over() {
+  const p = 16 * U, by = H - 72;
+  let s = g.createLinearGradient(0, 0, 0, 120 * U); s.addColorStop(0, 'rgba(6,7,10,.72)'); s.addColorStop(1, 'rgba(6,7,10,0)'); g.fillStyle = s; g.fillRect(0, 0, W, 120 * U);
+  s = g.createLinearGradient(0, by - 170 * U, 0, H); s.addColorStop(0, 'rgba(6,7,10,0)'); s.addColorStop(.55, 'rgba(6,7,10,.7)'); s.addColorStop(1, 'rgba(6,7,10,.92)'); g.fillStyle = s; g.fillRect(0, by - 170 * U, W, H);
+  who(p, 14 * U, W - 2 * p);
+  work(p, by - 12 * U, W - 2 * p);
+}
+/* the same beside the picture (a phone on its side, an unfolded one) */
+function side() {
+  const p = 22 * U, x = pan.x + p, w = (more ? more.x - pan.x : pan.w) - 2 * p;
+  g.fillStyle = 'rgba(8,9,13,.62)'; g.fillRect(pan.x, 0, pan.w, H);
+  if (more) { const top = 18 * U, room = H - 72 - 14 * U - top; g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(more.x, top, 1, room); extras(more.x + 20 * U, top, more.w - 30 * U, room); }
+  who(x, 18 * U, w);
+  work(x, H - 72 - 14 * U, w);
+  const top = 108 * U, room = H - 72 - 14 * U - 112 * U - top, busy = toasts[0] && !cine;   // what is left between the two: the three lifts
+  if (!more && !busy && room - 12 * U >= 246 * .85) extras(x, top + 6 * U, w, room - 12 * U);
+  else if (room > 50 * U && st.seen && !busy) { const y = top + room / 2 - 24 * U; txt('3대', x, y + 12 * U, 12 * U, '#fff', 'left', 700, .65); txt(big3() + 'kg', x, y + 42 * U, 28 * U, '#fff', 'left', 900); F(28 * U, 900); const lw = g.measureText(big3() + 'kg').width, each = '스쿼트 ' + kgOf(0) + ' · 벤치 ' + kgOf(1) + ' · 데드 ' + kgOf(2); F(12 * U, 600); txt(each, x + w, y + 42 * U, Math.min(12 * U, 12 * U * (w - lw - 14 * U) / g.measureText(each).width), '#fff', 'right', 600, .7); }
+}
+/* today's three and the gear, seen without opening the records: on a phone on its side in the empty half of the side,
+ * on an unfolded phone or a tablet between the name and the movement */
+function extras(x, y, wide, room) {
+  const k = Math.min(U, room / 246), w = wide / k, now = st.qd === today(), ms = now ? quests() : missions(today());
+  g.save(); g.translate(x, y + Math.max(0, room - 246 * k) * .4); g.scale(k, k);
+  txt('오늘의 미션', 0, 12, 12, '#fff', 'left', 700, .72); txt((now ? st.qf.filter(Boolean).length : 0) + ' / 3', w, 12, 12, GOLD, 'right', 800);
+  ms.forEach((m, j) => { const y = 38 + j * 29, n = now ? st.qp[j] : 0, done = now && !!st.qf[j]; txt(qText(m), 0, y, 13, done ? LIME : '#fff', 'left', 800); txt(done ? '완료' : Math.min(n, m.n) + ' / ' + m.n, w, y, 11, done ? LIME : '#fff', 'right', 600, done ? 1 : .7); meter(0, y + 7, w, 3, done ? 1 : n / m.n, done ? LIME : '#fff'); });
+  const gy = 132, c = Math.min(38, (w - 5 * 6) / 6);
+  txt('장비', 0, gy + 12, 12, '#fff', 'left', 700, .72); txt('근육 +' + st.gear * 3 + '%', w, gy + 12, 12, LIME, 'right', 800);
+  GEAR.forEach((gr, i) => { const cx = (i % 6) * (c + (w - 6 * c) / 5), cy = gy + 24 + Math.floor(i / 6) * (c + 6), b = i < st.gear && (bm[gearPic(i)] || (want(gearPic(i)), null));
+    g.fillStyle = i < st.gear ? 'rgba(255,211,90,.14)' : 'rgba(255,255,255,.07)'; rr(cx, cy, c, c, 9); g.fill(); if (b) fit(b, cx + 4, cy + 4, c - 8, c - 8); else if (i >= st.gear) txt(String(gr[0]), cx + c / 2, cy + c / 2 + 4, 11, '#fff', 'center', 700, .4); });
+  txt(st.gear < GEAR.length ? '다음: ' + GEAR[st.gear][2] + ' · Lv ' + GEAR[st.gear][0] : '다 모았어요', 0, gy + 24 + 2 * (c + 6) + 12, 11, '#fff', 'left', 600, .7);
+  g.restore();
+}
+/* who he is now and how far the next body is */
+function who(x, y, w) {
+  const i = st.seen, k = along(), r = 15 * U, now = st.day === today(), done = now && st.loops > 0, part = (st.cur * SETS * REPS + st.set * REPS + st.rep) / ROUTINE;
+  txt((i + 1) + '단계 · ' + STAGE[i][1], x, y + 12 * U, 12 * U, '#fff', 'left', 700, .72);
+  txt(STAGE[i][0], x, y + 42 * U, 27 * U, '#fff', 'left', 900);
+  { const nw = g.measureText(STAGE[i][0]).width, up = clamp(1 - (clock - lvFx) / .7, 0, 1); txt('Lv ' + st.lv, x + nw + 9 * U, y + 42 * U, (14 + 7 * up) * U, up > 0 ? '#fff' : LIME, 'left', 900); }
+  /* today: the ring is the routine, full and green when it is done */
+  const rx = x + w - r, ry = y + 22 * U; g.lineWidth = 4 * U; g.strokeStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.arc(rx, ry, r, 0, TAU); g.stroke();
+  g.strokeStyle = LIME; g.lineCap = 'round'; g.beginPath(); g.arc(rx, ry, r, -TAU / 4, -TAU / 4 + TAU * (done ? 1 : Math.max(.001, part))); g.stroke(); g.lineCap = 'butt';
+  if (done) { g.lineWidth = 3 * U; g.beginPath(); g.moveTo(rx - 6 * U, ry); g.lineTo(rx - 1.5 * U, ry + 5 * U); g.lineTo(rx + 7 * U, ry - 5 * U); g.stroke(); }
+  const sk = streak(); txt(done ? '오운완' : '오늘 ' + num(now ? st.today : 0) + '개', rx - r - 9 * U, y + 19 * U, 12 * U, done ? LIME : '#fff', 'right', 800, done ? 1 : .8);
+  txt(sk > 0 ? '연속 ' + sk + '일' : '루틴 ' + Math.round(part * 100) + '%', rx - r - 9 * U, y + 35 * U, 11 * U, '#fff', 'right', 600, .62);
+  meter(x, y + 54 * U, w, 5 * U, k, LIME, pump > 0);
+  txt(i < LAST ? '다음 몸까지 ' + Math.floor(k * 100) + '%' : (CUPS[Math.min(st.cups, CUPS.length - 1)]) + '까지 ' + Math.floor(k * 100) + '%', x + w, y + 76 * U, 11 * U, '#fff', 'right', 600, .7);
+}
+/* what he is doing: the movement and its weight, the rep and the set, the pump. y is the bottom of it */
+function work(x, y, w) {
+  const e = EX[st.cur], home = !st.seen, slide = out3((clock - exT) / .4), sx = x - (1 - slide) * 14 * U;
+  meter(x, y - 6 * U, w, 6 * U, pump > 0 ? pump / 12 : gauge, pump > 0 ? '#ff9a3d' : '#fff', pump > 0);
+  txt(pump > 0 ? '펌핑 ×2' : '펌핑', x, y - 14 * U, 11 * U, pump > 0 ? '#ffb347' : '#fff', 'left', 800, pump > 0 ? 1 : .6);
+  g.globalAlpha = slide; txt(home ? e[2] : e[1], sx, y - 70 * U, 17 * U, '#fff', 'left', 800, slide);
+  txt(home ? e[3] : kgText(kgOf(st.cur)), sx, y - 40 * U, 24 * U, LIME, 'left', 900, slide);
+  /* the rep, large; it jumps when it counts */
+  const z = 1 + .22 * pop, rx = x + w, ry = y - 38 * U; F(19 * U, 800); const tw = g.measureText('/' + REPS).width;
+  txt('/' + REPS, rx, ry, 19 * U, '#fff', 'right', 800, .6);
+  g.save(); g.translate(rx - tw - 4 * U, ry); g.scale(z, z); F(62 * U, 900); g.font = 'italic ' + g.font; g.textAlign = 'right'; g.fillStyle = pump > 0 ? '#ffb347' : '#fff'; g.fillText(String(st.rep), 0, 0); g.restore();
+  /* the sets: three short lines */
+  const sw = 18 * U, flash = clamp(1 - (clock - setFx) / .5, 0, 1);
+  for (let i = 0; i < SETS; i++) { g.fillStyle = i < st.set ? LIME : 'rgba(255,255,255,.3)'; rr(rx - (SETS - i) * (sw + 4 * U) + 4 * U, y - 100 * U - flash * 3 * U * (i === st.set - 1 || (!st.set && i === SETS - 1) ? 1 : 0), sw, 4 * U, 2 * U); g.fill(); }
+  txt((st.set + 1) + '세트', rx - SETS * (sw + 4 * U) - 4 * U, y - 95 * U, 12 * U, '#fff', 'right', 700, .7);
+  if (ev && ev.k === 'rival' && !ev.end) txt('라이벌 · ' + ev.n + '/' + ev.need + ' · ' + Math.max(0, Math.ceil(12 - ev.t)) + '초', x, y - 96 * U, 12 * U, GOLD, 'left', 800);
+  else if (coach > 0) txt('관장님이 보는 중 ×3 · ' + coach + '개', x, y - 96 * U, 12 * U, GOLD, 'left', 800);
+  else if (!st.reps) txt(KM.board ? '키를 치면 운동해요' : '키를 치거나 화면을 누르세요', x, y - 96 * U, 13 * U, LIME, 'left', 800, .65 + .35 * Math.sin(clock * 4));
+}
+/* a line of words across the screen for a moment; beside the picture it has the middle of that side */
+function line() { if (mode !== 'side') return {x: 0, y: 118 * U, w: W, h: 58 * U}; const top = 108 * U, room = H - 72 - 14 * U - 112 * U - top; return {x: pan.x, y: Math.max(top + room / 2 - 29 * U, 96 * U), w: more ? more.x - pan.x : pan.w, h: 58 * U}; }
+function band() {
+  const t = toasts[0]; if (!t || cine) return; if (t.t < 0) t.t = 0;
+  const k = Math.min(1, t.t / .22) * clamp((2 - t.t) / .3, 0, 1), r = line(), q = out3(t.t / .5);
+  g.globalAlpha = k; g.fillStyle = 'rgba(6,7,10,.78)'; g.fillRect(r.x, r.y, r.w, r.h); g.fillStyle = t.gold ? GOLD : LIME; g.fillRect(r.x, r.y, r.w * q, 2 * U); g.fillRect(r.x + r.w * (1 - q), r.y + r.h - 2 * U, r.w * q, 2 * U);
+  txt(t.cap, r.x + r.w / 2, r.y + 21 * U, 12 * U, t.gold ? GOLD : LIME, 'center', 800, k); F(21 * U, 900); const fs = Math.min(21 * U, 21 * U * (r.w - 28 * U) / g.measureText(t.text).width); txt(t.text, r.x + r.w / 2, r.y + 45 * U - (21 * U - fs) * .3, fs, '#fff', 'center', 900, k); g.globalAlpha = 1;
+}
+/* the coach is cut at the chest; where nothing hides that edge it fades out instead */
+const fadeC = new Map();
+function faded(b) {
+  if (fadeC.has(b)) return fadeC.get(b); const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = b.width; c.height = b.height; x.drawImage(b, 0, 0);
+  const m = x.createLinearGradient(0, b.height * .72, 0, b.height); m.addColorStop(0, '#000'); m.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = 'destination-in'; x.fillStyle = m; x.fillRect(0, b.height * .72, b.width, b.height * .28);
+  x.globalCompositeOperation = 'destination-over'; x.drawImage(b, 0, 0, b.width, b.height * .72, 0, 0, b.width, b.height * .72); fadeC.set(b, c); return c;
+}
+/* the things that happen now and then */
+function happening() {
+  if (!ev) return; const t = ev.t, x0 = mode === 'side' ? clip.x : 0, w0 = mode === 'side' ? clip.w : W;
+  if (ev.k === 'coach') {
+    const b = bm['coach.webp'], k = out3(t / .35) * clamp((ev.end || 99) - t, 0, .3) / .3, side = mode === 'side', h = Math.min(H * (side ? .42 : .25), w0 * (side ? .6 : .46)), y = side ? H - h : H - 72 - 150 * U - h;
+    /* he leans in from the side, and says it in a bubble of his own: the band is for records */
+    if (b) { const w = h * b.width / b.height, x = x0 + w0 - w * ((side ? 1 : .82) * k); g.globalAlpha = Math.min(1, k * 1.4); g.drawImage(side ? b : faded(b), x, y, w, h); g.globalAlpha = 1;
+      const q = Math.min(1, (t - .25) / .2) * clamp((2.6 - t) / .3, 0, 1); if (q > 0) { const say = '하나만 더!'; g.font = '900 ' + 17 * U + 'px ' + FONT; const bw = g.measureText(say).width + 28 * U, bh = 38 * U, bx = x0 + w0 - bw - 12 * U, by = y - bh - 4 * U;
+        g.globalAlpha = q; g.fillStyle = GOLD; rr(bx, by, bw, bh, 12 * U); g.fill(); g.beginPath(); g.moveTo(bx + bw - 44 * U, by + bh - 1); g.lineTo(bx + bw - 30 * U, by + bh + 10 * U); g.lineTo(bx + bw - 22 * U, by + bh - 1); g.fill(); txt(say, bx + bw / 2, by + 26 * U, 17 * U, '#15120a', 'center', 900, q); g.globalAlpha = 1; } }
+  } else if (ev.k === 'shake' || ev.k === 'cheat') {
+    const fat = ev.k === 'cheat', end = fat ? 2.4 : 2.2, b = bm[fat ? 'chicken.webp' : 'shaker.webp'], k = out3(t / .3) * clamp((end - t) / .3, 0, 1), h = 104 * U, sx = x0 + w0 - 70 * U;   // beside him, not on his face
+    if (b) { g.save(); g.translate(sx, H * .44 - 20 * U * k); g.rotate(Math.sin(t * 22) * .16 * clamp(1.2 - t, 0, 1)); g.globalAlpha = k; g.drawImage(b, -h * b.width / b.height / 2, -h / 2, h * b.width / b.height, h); g.restore(); g.globalAlpha = 1; }
+    txt(fat ? '치팅데이' : '프로틴', sx, H * .44 + 58 * U, 13 * U, '#fff', 'center', 800, k); txt('+' + ev.n, sx, H * .44 + 82 * U, 22 * U, LIME, 'center', 900, k);
+  } else if (ev.k === 'gear') {
+    /* a new piece of gear: a card with its picture and its name */
+    const b = bm[gearPic(ev.i)], k = out3(t / .3) * clamp((2.8 - t) / .3, 0, 1), cw = 184 * U, ch = 178 * U, cx = x0 + w0 / 2, cy = H * .4 - 10 * U * k, z = .8 + .2 * k;
+    g.save(); g.translate(cx, cy); g.scale(z, z); g.globalAlpha = k; g.fillStyle = 'rgba(8,9,13,.88)'; rr(-cw / 2, -ch / 2, cw, ch, 18 * U); g.fill(); g.strokeStyle = GOLD; g.lineWidth = 1.5 * U; g.stroke();
+    txt('새 장비', 0, -ch / 2 + 25 * U, 12 * U, GOLD, 'center', 800, k); if (b) { g.globalAlpha = k; fit(b, -44 * U, -ch / 2 + 34 * U, 88 * U, 88 * U); }
+    txt(GEAR[ev.i][2], 0, ch / 2 - 33 * U, 17 * U, '#fff', 'center', 900, k); txt('근육 +3%', 0, ch / 2 - 13 * U, 12 * U, LIME, 'center', 800, k); g.restore(); g.globalAlpha = 1;
+  } else if (ev.k === 'rival') {
+    /* the rival leans in from the other side and names his terms; a bar runs down while the reps are counted */
+    const b = bm['rival.webp'], k = out3(t / .35) * clamp((ev.end || 99) - t, 0, .3) / .3, side = mode === 'side', h = Math.min(H * (side ? .42 : .25), w0 * (side ? .6 : .46)), y = side ? H - h : H - 72 - 150 * U - h;
+    if (b) { const w = h * b.width / b.height, x = x0 - w + w * ((side ? 1 : .82) * k); g.globalAlpha = Math.min(1, k * 1.4); g.drawImage(side ? b : faded(b), x, y, w, h); g.globalAlpha = 1;
+      const say = ev.won ? '졌다… +' + ev.gain : ev.lost ? '약하네' : t < 2.6 ? ev.need + '개, 12초!' : '', q = say ? Math.min(1, (t - .25) / .2) * (ev.end ? clamp((ev.end - t) / .3, 0, 1) : clamp((2.6 - t) / .3, 0, 1)) : 0;
+      if (q > 0) { g.font = '900 ' + 17 * U + 'px ' + FONT; const bw = g.measureText(say).width + 28 * U, bh = 38 * U, bx = x0 + 12 * U, by = y - bh - 4 * U;
+        g.globalAlpha = q; g.fillStyle = ev.won ? LIME : '#fff'; rr(bx, by, bw, bh, 12 * U); g.fill(); g.beginPath(); g.moveTo(bx + 22 * U, by + bh - 1); g.lineTo(bx + 30 * U, by + bh + 10 * U); g.lineTo(bx + 44 * U, by + bh - 1); g.fill(); txt(say, bx + bw / 2, by + 26 * U, 17 * U, '#15120a', 'center', 900, q); g.globalAlpha = 1; }
+      if (!ev.end) { const bw = w0 - 32 * U, bx = x0 + 16 * U, by = side ? 16 * U : H - 72 - 142 * U; meter(bx, by, bw, 5 * U, ev.n / ev.need, GOLD); meter(bx, by + 9 * U, bw, 3 * U, 1 - t / 12, '#ff5a4d'); } }   // his fifteen, and the time running out under it
+  } else {
+    /* a picture taken in the mirror: the flash, then the print */
+    const b = bm[pose(st.seen)], k = out3((t - .3) / .35) * clamp((2.6 - t) / .3, 0, 1), fl = clamp(1 - Math.abs(t - .3) / .18, 0, 1);
+    if (b && t > .3) { const w = Math.min(w0 * .58, H * .26), h = w * 16 / 9; g.save(); g.translate(x0 + w0 / 2, H * .43); g.rotate(-.06); g.scale(.6 + .4 * k, .6 + .4 * k); g.globalAlpha = k; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 24; g.fillRect(-w / 2 - 8, -h / 2 - 8, w + 16, h + 46); g.shadowBlur = 0; cover(b, -w / 2, -h / 2, w, h); F(14, 800); const say = '오늘의 인증샷 +' + ev.n; txt(say, 0, h / 2 + 26, Math.min(14, 14 * (w + 6) / g.measureText(say).width), '#20242c', 'center', 800, k); g.restore(); g.globalAlpha = 1; }
+    if (fl > 0) { g.fillStyle = 'rgba(255,255,255,' + fl * .9 + ')'; g.fillRect(0, 0, W, H); }
+  }
+}
+/* a new body: the one he had, a flash, the one he has now. And a contest won */
+function movie() {
+  const t = cine.t, end = cine.k === 'stage' ? 6 : 5.4, k = Math.min(1, t / .25) * clamp((end - t) / .5, 0, 1);
+  g.globalAlpha = k; g.fillStyle = '#05060a'; g.fillRect(0, 0, W, H); g.globalAlpha = 1;
+  if (cine.k === 'stage') {
+    const a = bm[pose(cine.from)], b = bm[pose(cine.to)], after = t >= 2.3, ph = Math.min(H * .7, W * 1.25), pw = ph * 9 / 16, py = H * .1;
+    const one = (img, al, z, dx) => { if (!img) return; g.save(); g.globalAlpha = al * k; g.translate(W / 2 + dx, py + ph / 2); g.scale(z, z); rr(-pw / 2, -ph / 2, pw, ph, 14 * U); g.clip(); cover(img, -pw / 2, -ph / 2, pw, ph); g.restore(); g.globalAlpha = 1; };
+    if (!after) { one(a, Math.min(1, t / .4), 1 + .04 * t, 0); txt('지금까지', W / 2, py + ph + 30 * U, 13 * U, '#fff', 'center', 700, .7 * k); txt(STAGE[cine.from][0], W / 2, py + ph + 62 * U, 30 * U, '#fff', 'center', 900, k); }
+    else {
+      const q = out3((t - 2.3) / .5); one(b, 1, 1.12 - .12 * q, 0);
+      txt((cine.to + 1) + '단계 · ' + STAGE[cine.to][1], W / 2, py + ph + 30 * U, 13 * U, LIME, 'center', 800, k); txt(STAGE[cine.to][0], W / 2, py + ph + 66 * U, 36 * U, '#fff', 'center', 900, k);
+    }
+    const fl = clamp(1 - Math.abs(t - 2.3) / .22, 0, 1) + clamp(1 - t / .2, 0, 1); if (fl > 0) { g.fillStyle = 'rgba(255,255,255,' + Math.min(1, fl) * k + ')'; g.fillRect(0, 0, W, H); }
+  } else {
+    const b = bm['contest.webp'], tr = bm['trophy.webp']; if (b) { g.globalAlpha = k; const s = Math.max(W / b.width, H / b.height) * (1.08 - .08 * out3(t / 3)); g.drawImage(b, (W - b.width * s) / 2, (H - b.height * s) * .3, b.width * s, b.height * s); g.globalAlpha = 1; }
+    const s = g.createLinearGradient(0, H * .5, 0, H); s.addColorStop(0, 'rgba(5,6,10,0)'); s.addColorStop(1, 'rgba(5,6,10,' + .92 * k + ')'); g.fillStyle = s; g.fillRect(0, H * .5, W, H * .5);
+    if (tr) { const h = 92 * U * out3((t - .5) / .5), w = h * tr.width / tr.height; g.globalAlpha = k; g.drawImage(tr, W / 2 - 62 * U - w, H * .78 - h, w, h); g.globalAlpha = 1; }   // the cup, beside the word
+    txt(CUPS[Math.min(cine.n, CUPS.length) - 1] + (cine.n > CUPS.length ? ' ' + (cine.n - CUPS.length + 1) + '연패' : ''), W / 2, H * .78 - 60 * U, 15 * U, GOLD, 'center', 800, k); txt('우승', W / 2, H * .78 - 14 * U, 44 * U, '#fff', 'center', 900, k);
+    const fl = clamp(1 - t / .2, 0, 1); if (fl > 0) { g.fillStyle = 'rgba(255,255,255,' + fl + ')'; g.fillRect(0, 0, W, H); }
+  }
+}
+
+/* ---- the records: blocks that are laid out in as many columns as fit ---- */
+const BW = 320;
+const BLOCKS = [
+  [74, (x, y) => { txt('기록', x, y + 30, 26, '#fff', 'left', 900); txt(STAGE[st.seen][0] + ' Lv ' + st.lv, x + BW, y + 30, 20, LIME, 'right', 900); txt('운동 ' + dayN() + '일째 · 모두 ' + num(st.reps) + '개', x, y + 56, 13, '#fff', 'left', 600, .7); }],
+  [124, (x, y) => {
+    txt('체성분', x, y + 16, 13, '#fff', 'left', 800, .7);
+    [['체중', body(0), 50, 100, 'kg', '#fff'], ['골격근량', body(1), 20, 56, 'kg', LIME], ['체지방률', body(2), 3, 20, '%', '#ff9a3d']].forEach((r, i) => { const yy = y + 44 + i * 28; txt(r[0], x, yy, 13, '#fff', 'left', 700); meter(x + 78, yy - 9, BW - 78 - 70, 8, (r[1] - r[2]) / (r[3] - r[2]), r[5]); txt(r[1].toFixed(1) + r[4], x + BW, yy, 14, '#fff', 'right', 800); });
+  }],
+  [104, (x, y) => {
+    txt('3대 중량', x, y + 16, 13, '#fff', 'left', 800, .7);
+    if (!st.seen) { txt('헬스장에 가면 재요', x, y + 60, 15, '#fff', 'left', 700, .6); return; }
+    txt(big3() + 'kg', x + BW, y + 18, 18, LIME, 'right', 900);
+    for (let i = 0; i < 3; i++) { const cx = x + BW * (i + .5) / 3; txt(String(kgOf(i)), cx, y + 66, 30, '#fff', 'center', 900); txt(EX[i][1], cx, y + 88, 12, '#fff', 'center', 600, .7); }
+  }],
+  [196, (x, y) => {   // the five parts of the body: the more reps, the further out
+    txt('부위별', x, y + 16, 13, '#fff', 'left', 800, .7);
+    const cx = x + BW / 2, cy = y + 112, r = 64, lv = st.ex.map(n => Math.floor(Math.sqrt(n / 5)) + 1), top = Math.max(6, Math.max.apply(null, lv) * 1.12), at = (i, k) => [cx + Math.sin(i * TAU / 5) * r * k, cy - Math.cos(i * TAU / 5) * r * k];
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 1; for (const k of [.33, .66, 1]) { g.beginPath(); for (let i = 0; i < 5; i++) { const p = at(i, k); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } g.closePath(); g.stroke(); }
+    g.beginPath(); for (let i = 0; i < 5; i++) { const p = at(i, Math.max(.08, lv[i] / top)); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); } g.closePath(); g.fillStyle = 'rgba(200,255,61,.3)'; g.fill(); g.strokeStyle = LIME; g.lineWidth = 2; g.stroke();
+    for (let i = 0; i < 5; i++) { const p = at(i, 1.3); txt(EX[i][4], p[0], p[1] + 1, 12, '#fff', 'center', 700); txt('Lv ' + lv[i], p[0], p[1] + 15, 11, LIME, 'center', 800); }
+  }],
+  [134, (x, y) => {   // the three things of today
+    const now = st.qd === today(), ms = now ? quests() : missions(today()); txt('오늘의 미션', x, y + 16, 13, '#fff', 'left', 800, .7); txt((now ? st.qf.filter(Boolean).length : 0) + ' / 3', x + BW, y + 16, 12, GOLD, 'right', 800);
+    ms.forEach((m, j) => { const yy = y + 46 + j * 32, p = now ? st.qp[j] : 0, done = now && !!st.qf[j]; txt(qText(m), x, yy, 14, done ? LIME : '#fff', 'left', 800); txt(done ? '완료' : Math.min(p, m.n) + ' / ' + m.n, x + BW, yy, 12, done ? LIME : '#fff', 'right', 600, done ? 1 : .7); meter(x, yy + 8, BW, 4, done ? 1 : p / m.n, done ? LIME : '#fff'); });
+  }],
+  [172, (x, y) => {   // the gear: what he has, and at which level the rest comes
+    txt('장비', x, y + 16, 13, '#fff', 'left', 800, .7); txt('근육 +' + st.gear * 3 + '%', x + BW, y + 16, 12, LIME, 'right', 800);
+    GEAR.forEach((gr, i) => { const cx = x + (i % 6 + .5) * BW / 6, cy = y + 52 + Math.floor(i / 6) * 54, b = i < st.gear && bm[gearPic(i)];
+      g.fillStyle = i < st.gear ? 'rgba(255,211,90,.14)' : 'rgba(255,255,255,.07)'; rr(cx - 23, cy - 23, 46, 46, 12); g.fill(); if (b) fit(b, cx - 18, cy - 18, 36, 36); else if (i >= st.gear) txt('Lv ' + gr[0], cx, cy + 4, 11, '#fff', 'center', 700, .45); });
+    txt(st.gear < GEAR.length ? '다음: ' + GEAR[st.gear][2] + ' (Lv ' + GEAR[st.gear][0] + ')' : '다 모았어요', x, y + 156, 12, '#fff', 'left', 600, .7);
+  }],
+  [98, (x, y) => {   // the last seven days
+    const d = today(), sk = streak(); txt('오운완', x, y + 16, 13, '#fff', 'left', 800, .7); txt('연속 ' + sk + '일 · 최고 ' + st.best + '일', x + BW, y + 16, 12, '#fff', 'right', 600, .7);
+    for (let i = 0; i < 7; i++) { const day = d - 6 + i, cx = x + BW * (i + .5) / 7, on = st.hist.includes(day); g.beginPath(); g.arc(cx, y + 52, 13, 0, TAU); g.fillStyle = on ? LIME : 'rgba(255,255,255,.12)'; g.fill(); if (i === 6 && !on) { g.strokeStyle = LIME; g.lineWidth = 2; g.stroke(); }
+      txt('일월화수목금토'[new Date((day + .5) * 864e5).getUTCDay()], cx, y + 86, 11, '#fff', 'center', 600, i === 6 ? 1 : .6); }
+  }],
+  [150, (x, y) => {   // what is close: the three nearest things to reach, and how many are reached
+    txt('다음 목표', x, y + 16, 13, '#fff', 'left', 800, .7); txt('업적 ' + st.got.length + '/' + BADGE.length, x + BW, y + 16, 12, GOLD, 'right', 800);
+    const kinds = {}, near = BADGE.filter(b => !b[4] && !st.got.includes(b[0]) && !kinds[b[0][0]] && (kinds[b[0][0]] = 1)).map(b => [b, Math.min(1, b[2]() / b[3])]).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    near.forEach((n, i) => { const yy = y + 48 + i * 36, b = n[0]; txt(b[1], x, yy, 14, '#fff', 'left', 800); txt(num(Math.min(b[2](), b[3])) + ' / ' + num(b[3]), x + BW, yy, 12, '#fff', 'right', 600, .7); meter(x, yy + 8, BW, 5, n[1], GOLD); });
+    if (!near.length) txt('다 이뤘어요', x, y + 60, 15, GOLD, 'left', 800);
+  }]];
+function records() {
+  const x0 = mode === 'side' ? pan.x : 0, w0 = W - x0, h0 = H - 72, k = ease(recK);
+  g.globalAlpha = k; g.fillStyle = 'rgba(7,8,12,.97)'; g.fillRect(x0, 0, w0, H); g.globalAlpha = 1;
+  for (let i = 0; i < st.gear; i++) want(gearPic(i));
+  /* on as few pages as it takes for the words to stay readable; a press turns the page */
+  let pages = null;
+  for (let p = 1; p <= 4 && !pages; p++) {
+    const total = BLOCKS.reduce((a, b) => a + b[0], 0), gs = [[]]; let hh = 0; for (const b of BLOCKS) { if (hh + b[0] / 2 > total / p && gs.length < p && gs[gs.length - 1].length) { gs.push([]); hh = 0; } gs[gs.length - 1].push(b); hh += b[0]; }
+    const ls = gs.map(bl => lay(bl, w0, h0 - (p > 1 ? 22 : 0))); if (p === 4 || Math.min.apply(null, ls.map(l => l.s)) >= .8) pages = ls;
+  }
+  recPages = pages.length; recPage = Math.min(recPage, recPages - 1); const best = pages[recPage];
+  g.save(); g.translate(x0 + (w0 - best.wide * best.s) / 2, Math.max(12, (h0 - (recPages > 1 ? 22 : 0) - best.tall * best.s) / 2) + (1 - k) * 24); g.scale(best.s, best.s); g.globalAlpha = k;
+  best.cols.forEach((col, i) => { let y = 0; for (const b of col) { g.globalAlpha = k; b[1](i * (BW + 28), y); y += b[0]; } });
+  g.restore(); g.globalAlpha = 1;
+  if (recPages > 1) { for (let i = 0; i < recPages; i++) { g.globalAlpha = k * (i === recPage ? 1 : .3); g.fillStyle = '#fff'; g.beginPath(); g.arc(x0 + w0 / 2 + (i - (recPages - 1) / 2) * 14, h0 - 10, 3.5, 0, TAU); g.fill(); } g.globalAlpha = 1; txt(recPage < recPages - 1 ? '눌러서 다음' : '눌러서 닫기', x0 + w0 / 2 + recPages * 7 + 10, h0 - 6, 11, '#fff', 'left', 600, .5 * k); }
+}
+/* some blocks in as many columns as fit, each as tall as the others as far as that goes, and smaller when it still does not fit */
+function lay(blocks, w0, h0) {
+  let best = null;
+  for (let c = 1; c <= 3; c++) {
+    const total = blocks.reduce((a, b) => a + b[0], 0), cols = [[]], hs = [0]; for (const b of blocks) { if (hs[hs.length - 1] + b[0] > total / c + 40 && cols.length < c && cols[cols.length - 1].length) { cols.push([]); hs.push(0); } cols[cols.length - 1].push(b); hs[hs.length - 1] += b[0]; }
+    const tall = Math.max.apply(null, hs), wide = cols.length * BW + (cols.length - 1) * 28, s = Math.min((w0 - 32) / wide, (h0 - 24) / tall, 1.5); if (!best || s > best.s) best = {s, cols, tall, wide};
+  }
+  return best;
+}
+
+/* ---- the picture to show off: the body he has now, and beside it the one he began with ---- */
+function card() {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), w = c.width = 1080, h = c.height = 1620, keep = g, b = bm[pose(st.seen)] || bm[cur], a = bm[pose(0)];
+  x.fillStyle = '#0b0c10'; x.fillRect(0, 0, w, h);
+  if (b) { if (b === bm[cur]) x.drawImage(b, 0, 0, FW, FH, 0, -150, w, w * 16 / 9); else { const s = w / b.width; x.drawImage(b, 0, -150, w, b.height * s); } }
+  let s = x.createLinearGradient(0, h * .5, 0, h); s.addColorStop(0, 'rgba(6,7,10,0)'); s.addColorStop(.6, 'rgba(6,7,10,.86)'); s.addColorStop(1, 'rgba(6,7,10,.98)'); x.fillStyle = s; x.fillRect(0, h * .5, w, h * .5);
+  s = x.createLinearGradient(0, 0, 0, 260); s.addColorStop(0, 'rgba(6,7,10,.7)'); s.addColorStop(1, 'rgba(6,7,10,0)'); x.fillStyle = s; x.fillRect(0, 0, w, 260);
+  const t = (str, px, py, size, color, align, wt, al) => { x.font = (wt || 800) + ' ' + size + 'px ' + FONT; x.textAlign = align || 'left'; x.fillStyle = color || '#fff'; x.globalAlpha = al === undefined ? 1 : al; x.fillText(str, px, py); x.globalAlpha = 1; };
+  t('몸짱 키우기', 64, 104, 44, '#fff', 'left', 900); t('운동 ' + dayN() + '일째', 64, 160, 32, '#fff', 'left', 600, .75);
+  if (st.seen && a) { const pw = 250, ph = pw * 16 / 9; x.save(); x.translate(w - 64 - pw / 2, 96 + ph / 2); x.rotate(.05); x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.5)'; x.shadowBlur = 30; x.fillRect(-pw / 2 - 12, -ph / 2 - 12, pw + 24, ph + 76); x.shadowBlur = 0; x.drawImage(a, -pw / 2, -ph / 2, pw, ph); t('비포', 0, ph / 2 + 46, 34, '#20242c', 'center', 900); x.restore(); }
+  t((st.seen + 1) + '단계 · ' + STAGE[st.seen][1] + ' · Lv ' + st.lv, 64, h - 372, 34, LIME, 'left', 800); t(STAGE[st.seen][0], 60, h - 250, 124, '#fff', 'left', 900);
+  const cells = [[num(st.reps) + '개', '모두'], [st.seen ? big3() + 'kg' : '맨몸', '3대'], [body(1).toFixed(1) + 'kg', '골격근량'], [body(2).toFixed(1) + '%', '체지방률']];
+  cells.forEach((cl, i) => { const cx = 64 + i * (w - 128) / 4; t(cl[0], cx, h - 148, 42, '#fff', 'left', 900); t(cl[1], cx, h - 104, 26, '#fff', 'left', 600, .65); });
+  x.fillStyle = LIME; x.fillRect(64, h - 210, w - 128, 4); t('KM Bridge', w - 64, h - 44, 26, '#fff', 'right', 700, .55);
+  return c.toDataURL('image/jpeg', .9);
+}
+
+/* ---- time ---- */
+function advance(dt) {
+  clock += dt; rate *= Math.exp(-dt / 1.2); punch *= Math.exp(-dt * 9); pop *= Math.exp(-dt * 8);
+  const d = T - ph; if (d > 1e-4) ph = Math.min(T, ph + clamp(d * 8, 1.6, 7.5) * dt);
+  if (clock - lastKey > 1.4 && T % 1) { T += .5; st.half = 0; }   // left at the bottom: up again, that half does not count
+  if (pump > 0) { pump -= dt; if (pump <= 0) { pump = 0; gauge = 0; } } else if (clock - lastKey > .8) gauge = Math.max(0, gauge - dt * .05);
+  if (toasts[0] && toasts[0].t >= 0 && !cine) { toasts[0].t += dt; if (toasts[0].t > 2) toasts.shift(); }
+  if (ev) { ev.t += dt; if (ev.k === 'coach') { if (!ev.end && (coach <= 0 || ev.t > 14)) { ev.end = ev.t + .3; coach = 0; } if (ev.end && ev.t > ev.end) ev = null; } else if (ev.k === 'rival') { if (!ev.end && ev.t > 12) { ev.end = ev.t + 1.6; ev.lost = true; } if (ev.end && ev.t > ev.end) ev = null; } else if (ev.t > ({shake: 2.2, cheat: 2.4, gear: 2.8}[ev.k] || 2.6)) ev = null; }
+  if (!ev && !cine && pend.length) { ev = {k: 'gear', t: 0, i: pend.shift()}; want(gearPic(ev.i)); play('bell', 1, .8); }
+  camZ += (CAM[st.set % CAM.length] - camZ) * Math.min(1, dt * 2.5); camY += (FOCUS[st.cur] - camY) * Math.min(1, dt * 2.5);
+  if (cine) { const was = cine.t; cine.t += dt; if (cine.k === 'stage' && was < 2.3 && cine.t >= 2.3) { shown = cine.to; setClip(false); spark(W / 2, H * .45, 70, LIME, 100); play('cheer', 1.1); } if (cine.k === 'cup' && was < .6 && cine.t >= .6) confetti([GOLD, '#fff3c4', '#ffffff']); if (cine.t > (cine.k === 'stage' ? 6 : 5.4)) cine = null; }
+  for (const p of bits) { p.t += dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; } bits = bits.filter(p => p.t < p.life); if (bits.length > 400) bits.splice(0, bits.length - 400);
+  recK = clamp(recK + (recOn ? dt : -dt) / .22, 0, 1);
+  music(); draw();
+}
+function frame() { const t = performance.now() / 1000, dt = Math.min(.05, t - lastReal); lastReal = t; if (!manual) advance(dt); requestAnimationFrame(frame); }
+
+addEventListener('resize', size);
+KM.on('tap', input);
+cv.addEventListener('pointerdown', () => { if (st.sound) audio(); if (!recOn) input(); else if (recPage < recPages - 1) recPage++; else shut(); });
+const snd = document.getElementById('snd'), rec = document.getElementById('rec');
+function sndBtn() { const on = loud(); snd.className = on ? '' : 'hot'; snd.lastElementChild.textContent = on ? '소리 끄기' : '소리 켜기'; }
+function recBtn() { rec.lastElementChild.textContent = recOn ? '닫기' : '기록'; }
+function shut() { if (recOn) { recOn = false; recBtn(); } }   // nothing may hide a new body
+snd.addEventListener('click', () => { st.sound = !loud(); if (st.sound) { audio(); setTimeout(() => { sndBtn(); play('clank', .9); }, 80); } else if (ac) ac.suspend(); dirty = true; sndBtn(); });
+rec.addEventListener('click', () => { recOn = !recOn; recPage = 0; recBtn(); });
+document.getElementById('shr').addEventListener('click', () => { KM.share(card(), '몸짱 키우기').catch(() => {}); });
+const keep = () => { if (dirty) { dirty = false; KM.save(st); } };
+setInterval(keep, 4000); document.addEventListener('visibilitychange', () => { if (document.hidden) keep(); });   // and at once when the tab is put away, so the last reps are not lost
+KM.ready.then(() => {
+  const s = KM.saved; if (s && typeof s === 'object') for (const k in st) if (typeof s[k] === typeof st[k] && Array.isArray(s[k]) === Array.isArray(st[k]) && (!Array.isArray(st[k]) || !st[k].length || s[k].length === st[k].length)) st[k] = s[k];
+  st.seen = clamp(st.seen | 0, 0, LAST); st.cur = clamp(st.cur | 0, 0, EX.length - 1); st.half = 0; roll(); if (st.qd !== st.day) { st.qd = st.day; st.qp = [0, 0, 0]; st.qf = [0, 0, 0]; } st.lv = Math.max(st.lv, lvOf(st.xp)); while (st.gear < GEAR.length && GEAR[st.gear][0] <= st.lv) st.gear++; shown = st.seen; setClip(false);
+  for (const n of [pose(st.seen), pose(0)]) want(n);
+  if (st.sound) audio(); sndBtn();
+});
+size(); frame();
+/* for the checks: the state, time by hand, a jump to some amount of muscle */
+window.__gym = {get st() { return st; }, input, happen, thump, play, wire(ctx) { bench = true; rig(ctx); }, tune(on) { musG.gain.value = on; musF.frequency.value = 18000; }, get buf() { return buf; }, vol: VOL, hand(on) { manual = on; }, advance, see: () => ({cur, shown, mode, more: !!more, lv: st.lv, gear: st.gear, page: [recPage, recPages], quests: quests().map(qText), W, H, U, cine: cine && cine.k, ev: ev && ev.k, pump, gauge, coach, toasts: toasts.length, rec: recOn, sheets: Object.keys(bm)}),
+  jump(xp) { st.xp = xp; const per = Math.floor(xp / 5); st.ex = st.ex.map(() => per); st.reps = Math.max(st.reps, xp); st.seen = stageOf(xp); st.pr = EX.map((_, k) => kgOf(k)); st.cups = Math.max(0, Math.floor((xp - STAGE[LAST][2]) / CUP)); st.lv = lvOf(xp); st.gear = GEAR.filter(x => x[0] <= st.lv).length; pend = []; shown = st.seen; cine = null; setClip(false); want(pose(st.seen)); }};
+</script>
